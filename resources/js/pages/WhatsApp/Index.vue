@@ -17,13 +17,16 @@ import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
 import { useChatAvatar } from '@/composables/useChatAvatar';
+import { sync as chatSyncRoute } from '@/routes/app/whatsapp';
 import { media as messageMedia } from '@/routes/app/whatsapp/messages';
 import { chatFilterOptions, useChatFilter } from '@/composables/useChatFilter';
 import { useChatMessages } from '@/composables/useChatMessages';
+import { useChatPoll } from '@/composables/useChatPoll';
 import { useChatScroll } from '@/composables/useChatScroll';
 import { reloadDevices, useDeviceActions } from '@/composables/useDeviceActions';
 import { deviceFilterOptions, useDeviceFilter } from '@/composables/useDeviceFilter';
 import { useWhatsAppFormat } from '@/composables/useWhatsAppFormat';
+import { http } from '@/lib/http';
 import type { WhatsAppChat, WhatsAppDevice, WhatsAppMessage } from '@/types/whatsapp';
 
 const props = defineProps<{
@@ -44,7 +47,24 @@ const devices = computed(() => props.devices);
 const { filter, filtered, setFilter } = useDeviceFilter(devices);
 const { processingId, error: actionError, disconnect, remove } = useDeviceActions(reloadDevices);
 
-const chats = computed(() => props.chats);
+const chatList = ref<WhatsAppChat[]>(props.chats);
+const messageList = ref<WhatsAppMessage[]>(props.messages);
+
+watch(
+    () => props.chats,
+    (value) => {
+        chatList.value = value;
+    },
+);
+
+watch(
+    () => props.messages,
+    (value) => {
+        messageList.value = value;
+    },
+);
+
+const chats = computed(() => chatList.value);
 const { filter: chatFilter, search: chatSearch, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chats);
 
 const pairingOpen = ref(false);
@@ -56,20 +76,27 @@ const failedMedia = ref(new Set<number>());
 const lightboxOpen = ref(false);
 const lightboxSrc = ref<string | undefined>(undefined);
 const messageViewport = ref<HTMLElement | null>(null);
+const fileInput = ref<HTMLInputElement | null>(null);
 
-function reloadChat(): void {
-    router.reload({ only: ['chats', 'messages', 'activeChat', 'gatewayAvailable'] });
+function reloadChat(): Promise<void> {
+    return new Promise((resolve) => {
+        router.reload({
+            only: ['chats', 'messages', 'activeChat', 'gatewayAvailable'],
+            onFinish: () => resolve(),
+        });
+    });
 }
 
-const { isSending, error: sendError, send } = useChatMessages(reloadChat);
-const { scrollToBottom } = useChatScroll(messageViewport, () => props.messages.length);
+const { pending: pendingMessages, error: sendError, send } = useChatMessages(reloadChat);
+const { scrollToBottom, onChatScroll } = useChatScroll(messageViewport, () => messageList.value.length + pendingMessages.value.length);
 
 watch(() => props.activeChat?.id, scrollToBottom);
 
 const selectedAccount = computed(() => props.activeDevice);
 const selectedChat = computed(() => props.activeChat);
 const activeChatAvatar = computed(() => (selectedChat.value === null ? undefined : chatAvatar.url(selectedAccount.value?.gowa_device_id, selectedChat.value.jid)));
-const canSend = computed(() => selectedAccount.value?.status === 'connected' && !isSending.value && draft.value.trim() !== '');
+const isConnected = computed(() => selectedAccount.value?.status === 'connected');
+const canSend = computed(() => isConnected.value && draft.value.trim() !== '');
 
 function openPairing(device: WhatsAppDevice | null): void {
     pairingDevice.value = device;
@@ -136,16 +163,84 @@ function chatHref(chat: WhatsAppChat): string {
 async function sendMessage(): Promise<void> {
     const account = selectedAccount.value;
     const chat = selectedChat.value;
+    const body = draft.value;
+
+    if (account === null || chat === null || body.trim() === '') {
+        return;
+    }
+
+    draft.value = '';
+    await send(account.gowa_device_id, chat.jid, body);
+}
+
+async function sendAttachment(file: File): Promise<void> {
+    const account = selectedAccount.value;
+    const chat = selectedChat.value;
 
     if (account === null || chat === null) {
         return;
     }
 
-    const sent = await send(account.gowa_device_id, chat.jid, draft.value);
+    const caption = draft.value;
+    draft.value = '';
+    await send(account.gowa_device_id, chat.jid, caption, file);
+}
 
-    if (sent) {
-        draft.value = '';
+type ChatSyncPayload = {
+    chat: WhatsAppChat;
+    chats: WhatsAppChat[];
+    messages: WhatsAppMessage[];
+};
+
+function mergeMessages(incoming: WhatsAppMessage[]): void {
+    const merged = new Map(messageList.value.map((message) => [message.id, message]));
+
+    for (const message of incoming) {
+        merged.set(message.id, message);
     }
+
+    messageList.value = [...merged.values()].sort((a, b) => a.id - b.id);
+}
+
+async function pollChat(): Promise<void> {
+    const account = selectedAccount.value;
+    const chat = selectedChat.value;
+
+    if (account === null || chat === null) {
+        return;
+    }
+
+    const payload = await http.get<ChatSyncPayload>(chatSyncRoute.url({ device: account.gowa_device_id, chat: chat.jid }));
+
+    chatList.value = payload.chats;
+    mergeMessages(payload.messages);
+}
+
+useChatPoll(pollChat);
+
+function pickFile(): void {
+    fileInput.value?.click();
+}
+
+function onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+
+    if (file) {
+        void sendAttachment(file);
+    }
+}
+
+function onPaste(event: ClipboardEvent): void {
+    const file = Array.from(event.clipboardData?.files ?? [])[0];
+
+    if (!file) {
+        return;
+    }
+
+    event.preventDefault();
+    void sendAttachment(file);
 }
 </script>
 
@@ -344,10 +439,10 @@ async function sendMessage(): Promise<void> {
                     </div>
                 </div>
 
-                <div ref="messageViewport" class="min-h-0 flex-1 overflow-y-auto">
+                <div ref="messageViewport" class="min-h-0 flex-1 overflow-y-auto" @scroll="onChatScroll">
                     <div class="flex flex-col gap-2 p-4">
-                        <p v-if="props.messages.length === 0" class="py-12 text-center text-xs text-muted-foreground">Belum ada pesan tersimpan untuk percakapan ini.</p>
-                        <div v-for="message in props.messages" :key="message.id" :class="message.is_outgoing ? 'items-end' : 'items-start'" class="flex flex-col">
+                        <p v-if="messageList.length === 0" class="py-12 text-center text-xs text-muted-foreground">Belum ada pesan tersimpan untuk percakapan ini.</p>
+                        <div v-for="message in messageList" :key="message.id" :class="message.is_outgoing ? 'items-end' : 'items-start'" class="flex flex-col">
                             <div
                                 :class="[
                                     message.is_outgoing ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground',
@@ -380,23 +475,39 @@ async function sendMessage(): Promise<void> {
                             </div>
                             <span v-if="message.status === 'failed'" class="mt-0.5 text-[10px] text-destructive">Gagal terkirim</span>
                         </div>
+                        <div v-for="message in pendingMessages" :key="message.tempId" class="flex flex-col items-end">
+                            <div class="max-w-[75%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground" :class="message.type !== 'document' && message.previewUrl ? 'w-72' : ''">
+                                <img v-if="message.previewUrl" :src="message.previewUrl" alt="" class="max-h-80 w-full rounded-lg object-contain" />
+                                <div v-else-if="message.type === 'document'" class="flex items-center gap-2 py-0.5">
+                                    <FileText class="size-5 shrink-0 opacity-80" />
+                                    <span class="min-w-0 flex-1 truncate text-sm">{{ message.filename ?? 'Dokumen' }}</span>
+                                    <span class="shrink-0 text-[10px] tabular-nums opacity-70">{{ formatter.fileSize(message.size) }}</span>
+                                </div>
+                                <p v-if="message.body" class="text-sm whitespace-pre-line">{{ message.body }}</p>
+                                <span class="mt-1 flex items-center justify-end gap-1 text-[10px] text-primary-foreground/70">
+                                    {{ formatter.messageTime(message.sent_at) }}
+                                    <Loader2 v-if="message.status === 'pending'" class="size-3 animate-spin" />
+                                    <span v-else class="text-destructive">Gagal</span>
+                                </span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
                 <div class="shrink-0 border-t">
                     <p v-if="selectedAccount?.status !== 'connected'" class="px-3 pt-2 text-[11px] text-muted-foreground">Perangkat belum terhubung. Tautkan dulu sebelum mengirim pesan.</p>
                     <p v-if="sendError" class="px-3 pt-2 text-[11px] text-destructive">{{ sendError }}</p>
-                    <form class="flex items-center gap-2 px-3 py-2" @submit.prevent="sendMessage">
-                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Lampirkan file">
+                    <form class="flex items-center gap-2 px-3 py-2" @submit.prevent="sendMessage" @paste="onPaste">
+                        <input ref="fileInput" type="file" class="hidden" @change="onFileSelected" />
+                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Lampirkan file" :disabled="!isConnected" @click="pickFile">
                             <Paperclip />
                         </Button>
-                        <Input v-model="draft" class="h-9" placeholder="Ketik pesan" :disabled="selectedAccount?.status !== 'connected'" />
+                        <Input v-model="draft" class="h-9" placeholder="Ketik pesan atau tempel file" :disabled="!isConnected" />
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Emoji">
                             <Smile />
                         </Button>
                         <Button size="icon-sm" type="submit" aria-label="Kirim pesan" :disabled="!canSend">
-                            <Loader2 v-if="isSending" class="animate-spin" />
-                            <Send v-else />
+                            <Send />
                         </Button>
                     </form>
                 </div>

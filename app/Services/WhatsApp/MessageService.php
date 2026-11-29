@@ -11,6 +11,7 @@ use App\Repositories\WhatsApp\MessageRepository;
 use App\Services\WhatsApp\Exceptions\GowaException;
 use App\Services\WhatsApp\Exceptions\GowaRequestException;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
 
 class MessageService
 {
@@ -45,24 +46,36 @@ class MessageService
         ];
     }
 
-    public function send(WhatsAppChat $chat, string $body): WhatsAppMessage
+    public function send(WhatsAppChat $chat, ?string $body = null, ?UploadedFile $file = null): WhatsAppMessage
     {
         $device = $chat->device;
+        $body = trim((string) $body);
+        $body = $body !== '' ? $body : null;
 
         if ($device === null || ! $device->isConnected()) {
             throw new GowaRequestException('DEVICE_NOT_CONNECTED', 'Perangkat belum terhubung ke WhatsApp.', 422);
         }
 
+        if ($body === null && $file === null) {
+            throw new GowaRequestException('EMPTY_MESSAGE', 'Pesan tidak boleh kosong.', 422);
+        }
+
+        $type = $file === null ? 'text' : $this->mediaType($file);
+
         $message = $this->messages->create($chat, [
             'direction' => WhatsAppMessageDirection::Outgoing,
-            'type' => 'text',
+            'type' => $type,
             'body' => $body,
+            'media_filename' => $file?->getClientOriginalName(),
+            'media_size' => $file?->getSize(),
             'status' => WhatsAppMessageStatus::Pending,
             'sent_at' => now(),
         ]);
 
         try {
-            $result = $this->client->sendMessage($device->gowa_device_id, $chat->jid, $body);
+            $result = $file === null
+                ? $this->client->sendMessage($device->gowa_device_id, $chat->jid, (string) $body)
+                : $this->sendAttachment($device->gowa_device_id, $chat, $type, $body, $file);
 
             $message = $this->messages->update($message, [
                 'gowa_message_id' => $result['message_id'] ?? null,
@@ -75,9 +88,32 @@ class MessageService
             throw $exception;
         }
 
-        $this->chats->updatePreview($chat, $body, $message->sent_at);
+        $this->chats->updatePreview($chat, $body ?? $message->media_filename, $message->sent_at);
 
         return $message;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function sendAttachment(
+        string $deviceId,
+        WhatsAppChat $chat,
+        string $type,
+        ?string $body,
+        UploadedFile $file,
+    ): array {
+        $contents = (string) file_get_contents($file->getRealPath());
+        $filename = $file->getClientOriginalName();
+
+        return $type === 'image'
+            ? $this->client->sendImage($deviceId, $chat->jid, $contents, $filename, $body)
+            : $this->client->sendFile($deviceId, $chat->jid, $contents, $filename, $body);
+    }
+
+    private function mediaType(UploadedFile $file): string
+    {
+        return str_starts_with((string) $file->getMimeType(), 'image/') ? 'image' : 'document';
     }
 
     private function refreshPreview(WhatsAppChat $chat): void
@@ -89,6 +125,14 @@ class MessageService
         }
 
         $this->chats->updatePreview($chat, $latest->body, $latest->sent_at);
+    }
+
+    /**
+     * @return Collection<int, WhatsAppMessage>
+     */
+    public function recentMessages(WhatsAppChat $chat, int $limit = 50): Collection
+    {
+        return $this->messages->recentForChat($chat, $limit);
     }
 
     public function findMessage(WhatsAppChat $chat, int $messageId): ?WhatsAppMessage

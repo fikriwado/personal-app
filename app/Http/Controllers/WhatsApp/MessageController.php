@@ -10,6 +10,7 @@ use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\Exceptions\GowaException;
 use App\Services\WhatsApp\MessageService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 
 class MessageController extends Controller
 {
@@ -25,7 +26,13 @@ class MessageController extends Controller
         $chatModel = $this->chats->resolveChat($device, $chat);
 
         try {
-            $message = $this->messages->send($chatModel, $request->string('body')->toString());
+            $file = $request->file('file');
+
+            $message = $this->messages->send(
+                $chatModel,
+                $request->input('body'),
+                $file instanceof UploadedFile ? $file : null,
+            );
         } catch (GowaException $exception) {
             return $this->gowaError($exception);
         }

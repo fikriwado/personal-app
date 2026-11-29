@@ -9,6 +9,7 @@ use App\Http\Resources\WhatsApp\MessageResource;
 use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\DeviceService;
 use App\Services\WhatsApp\MessageService;
+use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,6 +34,22 @@ class WhatsAppController extends Controller
     public function chat(string $device, string $chat): Response
     {
         return $this->render(device: $device, chat: $chat);
+    }
+
+    public function sync(string $device, string $chat): JsonResponse
+    {
+        $chatModel = $this->chats->resolveChat($device, $chat);
+        $deviceModel = $chatModel->device;
+
+        $chats = $deviceModel === null
+            ? collect()
+            : $this->chats->storedChatsForDevice($deviceModel);
+
+        return response()->json([
+            'chat' => (new ChatResource($chatModel))->resolve(),
+            'chats' => ChatResource::collection($chats)->resolve(),
+            'messages' => MessageResource::collection($this->messages->recentMessages($chatModel))->resolve(),
+        ]);
     }
 
     private function render(?string $device, ?string $chat): Response

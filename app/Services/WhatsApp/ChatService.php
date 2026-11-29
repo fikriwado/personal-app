@@ -41,6 +41,16 @@ class ChatService
         ];
     }
 
+    /**
+     * Stored chats for polling, without touching the gateway.
+     *
+     * @return Collection<int, WhatsAppChat>
+     */
+    public function storedChatsForDevice(WhatsAppDevice $device): Collection
+    {
+        return $this->repository->forDevice($device);
+    }
+
     public function resolveChat(string $gowaDeviceId, string $jid): WhatsAppChat
     {
         $device = $this->devices->findByGowaId($gowaDeviceId);

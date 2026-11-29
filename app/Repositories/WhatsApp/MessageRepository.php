@@ -26,6 +26,20 @@ class MessageRepository
             ->get();
     }
 
+    /**
+     * @return Collection<int, WhatsAppMessage>
+     */
+    public function recentForChat(WhatsAppChat $chat, int $limit = 50): Collection
+    {
+        return WhatsAppMessage::query()
+            ->where('whatsapp_chat_id', $chat->id)
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->reverse()
+            ->values();
+    }
+
     public function findForChat(WhatsAppChat $chat, int $messageId): ?WhatsAppMessage
     {
         return WhatsAppMessage::query()

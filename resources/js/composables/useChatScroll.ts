@@ -1,9 +1,11 @@
-import { nextTick, onMounted, watch, type Ref } from 'vue';
+import { nextTick, onMounted, ref, watch, type Ref } from 'vue';
 
 export function useChatScroll(
     container: Ref<HTMLElement | null>,
     messageCount: () => number,
 ) {
+    const stickToBottom = ref(true);
+
     async function scrollToBottom(): Promise<void> {
         await nextTick();
 
@@ -11,12 +13,29 @@ export function useChatScroll(
 
         if (element) {
             element.scrollTop = element.scrollHeight;
+            stickToBottom.value = true;
         }
     }
 
-    watch(messageCount, scrollToBottom);
+    function onChatScroll(): void {
+        const element = container.value;
 
-    onMounted(scrollToBottom);
+        if (!element) {
+            return;
+        }
 
-    return { scrollToBottom };
+        stickToBottom.value =
+            element.scrollHeight - element.scrollTop - element.clientHeight <
+            120;
+    }
+
+    watch(messageCount, () => {
+        if (stickToBottom.value) {
+            void scrollToBottom();
+        }
+    });
+
+    onMounted(() => void scrollToBottom());
+
+    return { scrollToBottom, onChatScroll };
 }

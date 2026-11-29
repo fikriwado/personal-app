@@ -37,7 +37,9 @@ export async function request<T>(
         'X-Requested-With': 'XMLHttpRequest',
     };
 
-    if (body !== undefined) {
+    const isFormData = body instanceof FormData;
+
+    if (body !== undefined && !isFormData) {
         headers['Content-Type'] = 'application/json';
     }
 
@@ -51,7 +53,12 @@ export async function request<T>(
         method,
         headers,
         credentials: 'same-origin',
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+            body === undefined
+                ? undefined
+                : isFormData
+                  ? body
+                  : JSON.stringify(body),
     });
 
     if (response.status === 204) {

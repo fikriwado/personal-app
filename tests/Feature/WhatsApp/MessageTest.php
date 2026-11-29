@@ -4,6 +4,7 @@ use App\Enums\WhatsAppMessageStatus;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppMessage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -108,4 +109,79 @@ test('returns a 404 when sending to an unknown chat', function () {
         'device' => $device->gowa_device_id,
         'chat' => '628999999999@s.whatsapp.net',
     ]), ['body' => 'Halo'])->assertNotFound();
+});
+
+test('sends a document attachment and stores its metadata', function () {
+    $chat = messageChat();
+
+    Http::fake([
+        'http://gowa.test/send/file' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['message_id' => 'GOWA-FILE-1', 'status' => 'file success'],
+        ]),
+    ]);
+
+    $this->postJson(route('app.whatsapp.messages.store', [
+        'device' => $chat->device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]), [
+        'body' => 'Laporan bulan ini',
+        'file' => UploadedFile::fake()->create('laporan.pdf', 128, 'application/pdf'),
+    ])
+        ->assertCreated()
+        ->assertJsonPath('message.type', 'document')
+        ->assertJsonPath('message.media_filename', 'laporan.pdf')
+        ->assertJsonPath('message.body', 'Laporan bulan ini')
+        ->assertJsonPath('message.status', 'sent');
+
+    $message = WhatsAppMessage::sole();
+
+    expect($message->gowa_message_id)->toBe('GOWA-FILE-1')
+        ->and($message->media_filename)->toBe('laporan.pdf')
+        ->and($message->media_size)->toBeGreaterThan(0)
+        ->and($chat->refresh()->last_message_preview)->toBe('Laporan bulan ini');
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'http://gowa.test/send/file'
+        && $request->isMultipart());
+});
+
+test('sends an image attachment through the image endpoint', function () {
+    $chat = messageChat();
+
+    Http::fake([
+        'http://gowa.test/send/image' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['message_id' => 'GOWA-IMG-1', 'status' => 'image success'],
+        ]),
+    ]);
+
+    $this->postJson(route('app.whatsapp.messages.store', [
+        'device' => $chat->device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]), [
+        'file' => UploadedFile::fake()->image('foto.jpg'),
+    ])
+        ->assertCreated()
+        ->assertJsonPath('message.type', 'image')
+        ->assertJsonPath('message.media_filename', 'foto.jpg');
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'http://gowa.test/send/image');
+});
+
+test('rejects an upload larger than the limit', function () {
+    $chat = messageChat();
+
+    Http::fake();
+
+    $this->postJson(route('app.whatsapp.messages.store', [
+        'device' => $chat->device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]), [
+        'file' => UploadedFile::fake()->create('besar.zip', 20000, 'application/zip'),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+
+    Http::assertNothingSent();
+    expect(WhatsAppMessage::count())->toBe(0);
 });

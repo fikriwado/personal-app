@@ -164,6 +164,36 @@ class GowaClient
     }
 
     /**
+     * Send an image attachment through GOWA.
+     *
+     * @return array<string, mixed>
+     */
+    public function sendImage(string $deviceId, string $chatJid, string $contents, string $filename, ?string $caption = null): array
+    {
+        return $this->send(fn (): Response => $this->baseRequest($deviceId)
+            ->attach('image', $contents, $filename)
+            ->post('/send/image', array_filter([
+                'phone' => $chatJid,
+                'caption' => $caption,
+            ], fn (mixed $value): bool => $value !== null && $value !== '')));
+    }
+
+    /**
+     * Send a document attachment through GOWA.
+     *
+     * @return array<string, mixed>
+     */
+    public function sendFile(string $deviceId, string $chatJid, string $contents, string $filename, ?string $caption = null): array
+    {
+        return $this->send(fn (): Response => $this->baseRequest($deviceId)
+            ->attach('file', $contents, $filename)
+            ->post('/send/file', array_filter([
+                'phone' => $chatJid,
+                'caption' => $caption,
+            ], fn (mixed $value): bool => $value !== null && $value !== '')));
+    }
+
+    /**
      * Ask GOWA to download (and cache) the media of a stored message.
      *
      * @return array{file_url: string, filename: string|null, media_type: string|null}
@@ -190,9 +220,13 @@ class GowaClient
 
     private function request(?string $deviceId = null): PendingRequest
     {
+        return $this->baseRequest($deviceId)->asJson();
+    }
+
+    private function baseRequest(?string $deviceId = null): PendingRequest
+    {
         $request = Http::baseUrl($this->baseUrl)
             ->acceptJson()
-            ->asJson()
             ->timeout($this->timeout);
 
         $credentials = $this->credentials();

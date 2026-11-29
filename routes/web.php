@@ -37,6 +37,8 @@ Route::post('/app/whatsapp/devices/{device}/logout', [DeviceController::class, '
 
 Route::get('/app/whatsapp/{device}/avatar', ChatAvatarController::class)->name('app.whatsapp.avatar');
 
+Route::get('/app/whatsapp/{device}/{chat}/sync', [WhatsAppController::class, 'sync'])->name('app.whatsapp.sync');
+
 Route::get('/app/whatsapp/{device}/{chat}/{message}/media', MessageMediaController::class)
     ->whereNumber('message')
     ->name('app.whatsapp.messages.media');

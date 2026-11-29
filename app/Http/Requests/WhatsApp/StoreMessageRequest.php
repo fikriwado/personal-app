@@ -23,7 +23,8 @@ class StoreMessageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'body' => ['required', 'string', 'max:4096'],
+            'body' => ['nullable', 'string', 'max:4096', 'required_without:file'],
+            'file' => ['nullable', 'file', 'max:16384', 'required_without:body'],
         ];
     }
 
@@ -33,8 +34,10 @@ class StoreMessageRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'body.required' => 'Pesan tidak boleh kosong.',
+            'body.required_without' => 'Pesan atau lampiran tidak boleh kosong.',
             'body.max' => 'Pesan maksimal 4096 karakter.',
+            'file.max' => 'Ukuran lampiran maksimal 16 MB.',
+            'file.required_without' => 'Pesan atau lampiran tidak boleh kosong.',
         ];
     }
 }

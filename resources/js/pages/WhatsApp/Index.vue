@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { FileText, Info, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Trash2, Unlink, Video, X } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { FileText, Info, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Plus, Search, Send, Trash2, Unlink, X } from '@lucide/vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -87,6 +87,9 @@ const draft = ref('');
 const emojiOpen = ref(false);
 const failedMedia = ref(new Set<number>());
 const chatInfoOpen = ref(false);
+const messageSearchOpen = ref(false);
+const messageQuery = ref('');
+const messageSearchInput = ref<HTMLInputElement | null>(null);
 const lightboxOpen = ref(false);
 const lightboxSrc = ref<string | undefined>(undefined);
 const messageViewport = ref<HTMLElement | null>(null);
@@ -231,6 +234,7 @@ watch(
     () => props.activeChat?.id,
     () => {
         chatInfoOpen.value = false;
+        closeMessageSearch();
         resetChatInfo();
     },
 );
@@ -254,12 +258,58 @@ function insertEmoji(emoji: string): void {
     draft.value += emoji;
 }
 
+const messageSearchTerm = computed(() => messageQuery.value.trim().toLowerCase());
+
+const isSearchingMessages = computed(() => messageSearchOpen.value && messageSearchTerm.value !== '');
+
+const visibleMessages = computed<WhatsAppMessage[]>(() => {
+    if (!isSearchingMessages.value) {
+        return messageList.value;
+    }
+
+    const term = messageSearchTerm.value;
+
+    return messageList.value.filter((message) => (message.body ?? '').toLowerCase().includes(term) || (message.media_filename ?? '').toLowerCase().includes(term));
+});
+
+const visiblePendingMessages = computed(() => (isSearchingMessages.value ? [] : pendingMessages.value));
+
+function toggleMessageSearch(): void {
+    messageSearchOpen.value = !messageSearchOpen.value;
+
+    if (!messageSearchOpen.value) {
+        messageQuery.value = '';
+    }
+}
+
+function closeMessageSearch(): void {
+    messageSearchOpen.value = false;
+    messageQuery.value = '';
+}
+
+watch(messageSearchOpen, (open) => {
+    if (open) {
+        void nextTick(() => messageSearchInput.value?.focus());
+    }
+});
+
 function hasOpenOverlay(): boolean {
     return attachmentOpen.value || chatInfoOpen.value || lightboxOpen.value || pairingOpen.value || pendingDelete.value !== null || emojiOpen.value;
 }
 
 function onWindowKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || hasOpenOverlay()) {
+    if (event.key !== 'Escape') {
+        return;
+    }
+
+    if (messageSearchOpen.value) {
+        event.preventDefault();
+        closeMessageSearch();
+
+        return;
+    }
+
+    if (hasOpenOverlay()) {
         return;
     }
 
@@ -642,13 +692,7 @@ function onPaste(event: ClipboardEvent): void {
                         <p class="text-xs text-muted-foreground">{{ formatter.chatSubtitle(selectedChat.jid, selectedChat.is_group) }}</p>
                     </div>
                     <div class="flex shrink-0 items-center gap-0.5">
-                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Panggilan suara">
-                            <Phone />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Panggilan video">
-                            <Video />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Cari pesan">
+                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Cari pesan" :aria-expanded="messageSearchOpen" @click="toggleMessageSearch">
                             <Search />
                         </Button>
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Info kontak" @click="chatInfoOpen = true">
@@ -657,10 +701,26 @@ function onPaste(event: ClipboardEvent): void {
                     </div>
                 </div>
 
+                <div v-if="messageSearchOpen" class="flex h-11 shrink-0 items-center gap-2 border-b px-3">
+                    <Search class="size-3.5 shrink-0 text-muted-foreground" />
+                    <Input
+                        ref="messageSearchInput"
+                        v-model="messageQuery"
+                        type="search"
+                        class="h-7 flex-1 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"
+                        placeholder="Cari pesan di percakapan ini"
+                        aria-label="Cari pesan di percakapan ini" />
+                    <span v-if="isSearchingMessages" class="shrink-0 text-[11px] text-muted-foreground tabular-nums">{{ visibleMessages.length }} hasil</span>
+                    <Button variant="ghost" size="icon-sm" type="button" aria-label="Tutup pencarian" @click="closeMessageSearch">
+                        <X />
+                    </Button>
+                </div>
+
                 <div ref="messageViewport" class="min-h-0 flex-1 overflow-y-auto" @scroll="onChatScroll">
                     <div class="flex flex-col gap-2 p-4">
                         <p v-if="messageList.length === 0" class="py-12 text-center text-xs text-muted-foreground">Belum ada pesan tersimpan untuk percakapan ini.</p>
-                        <div v-for="message in messageList" :key="message.id" :class="message.is_outgoing ? 'items-end' : 'items-start'" class="flex flex-col">
+                        <p v-else-if="isSearchingMessages && visibleMessages.length === 0" class="py-12 text-center text-xs text-muted-foreground">Tidak ada pesan yang cocok.</p>
+                        <div v-for="message in visibleMessages" :key="message.id" :class="message.is_outgoing ? 'items-end' : 'items-start'" class="flex flex-col">
                             <div
                                 :class="[
                                     message.is_outgoing ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground',
@@ -693,7 +753,7 @@ function onPaste(event: ClipboardEvent): void {
                             </div>
                             <span v-if="message.status === 'failed'" class="mt-0.5 text-[10px] text-destructive">Gagal terkirim</span>
                         </div>
-                        <div v-for="message in pendingMessages" :key="message.tempId" class="flex flex-col items-end">
+                        <div v-for="message in visiblePendingMessages" :key="message.tempId" class="flex flex-col items-end">
                             <div class="max-w-[75%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground" :class="message.type !== 'document' && message.previewUrl ? 'w-72' : ''">
                                 <img v-if="message.previewUrl" :src="message.previewUrl" alt="" class="max-h-80 w-full rounded-lg object-contain" />
                                 <div v-else-if="message.type === 'document'" class="flex items-center gap-2 py-0.5">

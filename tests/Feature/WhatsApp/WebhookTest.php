@@ -30,7 +30,9 @@ function messageWebhookPayload(WhatsAppDevice $device, array $overrides = []): a
 {
     return [
         'event' => 'message',
-        'device_id' => $device->gowa_device_id,
+        // Real GOWA shape: device_id is the account JID, session_id is the slot.
+        'device_id' => '6281111111111@s.whatsapp.net',
+        'session_id' => $device->gowa_device_id,
         'payload' => [
             'id' => 'WA-MESSAGE-1',
             'chat_id' => '628123456789@s.whatsapp.net',
@@ -115,7 +117,8 @@ test('updates message status from an ack webhook', function () {
 
     postSignedWebhook($this, [
         'event' => 'message.ack',
-        'device_id' => $device->gowa_device_id,
+        'device_id' => '6281111111111@s.whatsapp.net',
+        'session_id' => $device->gowa_device_id,
         'payload' => [
             'receipt_type' => 'read',
             'ids' => ['WA-OUT-1'],
@@ -124,6 +127,24 @@ test('updates message status from an ack webhook', function () {
     ])->assertStatus(202);
 
     expect($message->refresh()->status)->toBe(WhatsAppMessageStatus::Read);
+});
+
+test('matches the device by its paired number when gowa sends no session id', function () {
+    $device = WhatsAppDevice::factory()->create(['phone_number' => '6281234500000']);
+
+    postSignedWebhook($this, [
+        'event' => 'message',
+        'device_id' => '6281234500000@s.whatsapp.net',
+        'payload' => [
+            'id' => 'WA-LEGACY-1',
+            'chat_id' => '628999999999@s.whatsapp.net',
+            'body' => 'Halo',
+            'timestamp' => '2026-11-29T05:00:00Z',
+        ],
+    ])->assertStatus(202);
+
+    expect(WhatsAppChat::sole()->whatsapp_device_id)->toBe($device->id)
+        ->and(WhatsAppMessage::count())->toBe(1);
 });
 
 test('rejects a webhook with an invalid signature', function () {

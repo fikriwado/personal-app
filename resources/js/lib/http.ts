@@ -1,0 +1,89 @@
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export class HttpError extends Error {
+    constructor(
+        public readonly status: number,
+        message: string,
+        public readonly errors: Record<string, string[]> = {},
+    ) {
+        super(message);
+        this.name = 'HttpError';
+    }
+
+    firstError(field?: string): string {
+        if (field && this.errors[field]?.length) {
+            return this.errors[field][0];
+        }
+
+        const first = Object.values(this.errors)[0];
+
+        return first?.[0] ?? this.message;
+    }
+}
+
+function xsrfToken(): string | null {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
+export async function request<T>(
+    method: HttpMethod,
+    url: string,
+    body?: unknown,
+): Promise<T> {
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
+
+    if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    const token = xsrfToken();
+
+    if (token) {
+        headers['X-XSRF-TOKEN'] = token;
+    }
+
+    const response = await fetch(url, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    if (response.status === 204) {
+        return undefined as T;
+    }
+
+    const text = await response.text();
+    const payload = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+
+    if (!response.ok) {
+        const message =
+            typeof payload.message === 'string'
+                ? payload.message
+                : 'Permintaan gagal diproses.';
+
+        throw new HttpError(
+            response.status,
+            message,
+            (payload.errors as Record<string, string[]>) ?? {},
+        );
+    }
+
+    return payload as T;
+}
+
+export const http = {
+    get: <T>(url: string): Promise<T> => request<T>('GET', url),
+    post: <T>(url: string, body?: unknown): Promise<T> =>
+        request<T>('POST', url, body),
+    put: <T>(url: string, body?: unknown): Promise<T> =>
+        request<T>('PUT', url, body),
+    patch: <T>(url: string, body?: unknown): Promise<T> =>
+        request<T>('PATCH', url, body),
+    delete: <T>(url: string): Promise<T> => request<T>('DELETE', url),
+};

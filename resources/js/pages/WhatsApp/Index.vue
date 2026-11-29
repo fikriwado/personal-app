@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { CheckCheck, Link2, MessageSquareOff, MoreVertical, Paperclip, Phone, Plus, Search, Send, MessageSquarePlus, Smile, Trash2, Unlink, Video } from '@lucide/vue';
+import { CheckCheck, Link2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -12,71 +12,64 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
+import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
+import { reloadDevices, useDeviceActions } from '@/composables/useDeviceActions';
+import { deviceFilterOptions, useDeviceFilter } from '@/composables/useDeviceFilter';
+import type { WhatsAppDevice } from '@/types/whatsapp';
 
 const props = defineProps<{
     device: string | null;
     chat: string | null;
+    devices: WhatsAppDevice[];
 }>();
 
-type AccountStatus = 'connected' | 'pairing' | 'disconnected';
+const devices = computed(() => props.devices);
+const { filter, filtered, setFilter } = useDeviceFilter(devices);
+const { processingId, error: actionError, disconnect, remove } = useDeviceActions(reloadDevices);
 
-type Account = {
-    slug: string;
-    name: string;
-    phone: string;
-    initials: string;
-    status: AccountStatus;
-    chats: number;
-    unread: number;
-};
+const pairingOpen = ref(false);
+const pairingDevice = ref<WhatsAppDevice | null>(null);
+const pendingDelete = ref<WhatsAppDevice | null>(null);
 
-type DeviceFilter = 'all' | 'connected' | 'disconnected';
-
-const accounts = ref<Account[]>([
-    { slug: 'pribadi', name: 'Pribadi', phone: '+62 812-3456-7890', initials: 'PR', status: 'connected', chats: 24, unread: 7 },
-    { slug: 'kantor', name: 'Kantor', phone: '+62 811-2233-4455', initials: 'KT', status: 'connected', chats: 12, unread: 2 },
-    { slug: 'jualan', name: 'Jualan', phone: 'Belum ditautkan', initials: 'JL', status: 'disconnected', chats: 0, unread: 0 },
-]);
-
-const filter = ref<DeviceFilter>('all');
-const pendingDelete = ref<Account | null>(null);
-
-const filterOptions: { value: DeviceFilter; label: string }[] = [
-    { value: 'all', label: 'Semua' },
-    { value: 'connected', label: 'Terhubung' },
-    { value: 'disconnected', label: 'Belum tertaut' },
-];
-
-const filteredAccounts = computed(() => (filter.value === 'all' ? accounts.value : accounts.value.filter((account) => account.status === filter.value)));
-
-function setFilter(value: unknown): void {
-    filter.value = String(value) as DeviceFilter;
+function openPairing(device: WhatsAppDevice | null): void {
+    pairingDevice.value = device;
+    pairingOpen.value = true;
 }
 
-function requestDelete(account: Account): void {
-    pendingDelete.value = account;
+function requestDelete(device: WhatsAppDevice): void {
+    pendingDelete.value = device;
 }
 
-function toggleConnection(account: Account): void {
-    account.status = account.status === 'connected' ? 'disconnected' : 'connected';
-}
-
-function confirmDelete(): void {
-    if (!pendingDelete.value) {
-        return;
-    }
-
-    accounts.value = accounts.value.filter((account) => account.slug !== pendingDelete.value?.slug);
+async function confirmDelete(): Promise<void> {
+    const device = pendingDelete.value;
     pendingDelete.value = null;
+
+    if (device) {
+        await remove(device);
+    }
 }
 
 function closeDeleteDialog(open: boolean): void {
     if (!open) {
         pendingDelete.value = null;
     }
+}
+
+function initials(name: string): string {
+    const letters = name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0]?.toUpperCase() ?? '')
+        .join('');
+
+    return letters || 'WA';
+}
+
+function displayPhone(device: WhatsAppDevice): string {
+    return device.phone_number ? `+${device.phone_number}` : 'Belum ditautkan';
 }
 
 const chats = [
@@ -96,7 +89,7 @@ const messages = [
     { id: 5, from: 'them', text: 'Oke, nanti sore jadi kan?', time: '12:04' },
 ] as const;
 
-const selectedAccount = computed(() => accounts.value.find((account) => account.slug === props.device) ?? null);
+const selectedAccount = computed(() => props.devices.find((device) => device.gowa_device_id === props.device) ?? null);
 const selectedChat = computed(() => chats.find((chat) => chat.slug === props.chat) ?? null);
 </script>
 
@@ -113,7 +106,7 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
                     <BreadcrumbSeparator />
                     <BreadcrumbItem>
                         <BreadcrumbLink as-child>
-                            <Link :href="`/app/whatsapp/${selectedAccount.slug}`">{{ selectedAccount.name }}</Link>
+                            <Link :href="`/app/whatsapp/${selectedAccount.gowa_device_id}`">{{ selectedAccount.name }}</Link>
                         </BreadcrumbLink>
                     </BreadcrumbItem>
                     <template v-if="selectedChat">
@@ -128,15 +121,13 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
         </template>
 
         <template #actions>
-            <PairDeviceDialog v-if="!selectedAccount">
-                <template #trigger>
-                    <Button size="sm" type="button" class="gap-1">
-                        <Plus class="size-3.5" />
-                        Tambah akun
-                    </Button>
-                </template>
-            </PairDeviceDialog>
+            <Button v-if="!selectedAccount" size="sm" type="button" class="gap-1" @click="openPairing(null)">
+                <Plus class="size-3.5" />
+                Tambah akun
+            </Button>
         </template>
+
+        <PairDeviceDialog v-model:open="pairingOpen" :device="pairingDevice" @created="reloadDevices" @connected="reloadDevices" />
 
         <AlertDialog :open="pendingDelete !== null" @update:open="closeDeleteDialog">
             <AlertDialogContent>
@@ -157,7 +148,7 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
             <Tabs :model-value="filter" class="flex-col gap-0 border-b" @update:model-value="setFilter">
                 <div class="flex h-14 shrink-0 items-center px-4">
                     <TabsList>
-                        <TabsTrigger v-for="option in filterOptions" :key="option.value" :value="option.value" class="text-xs">
+                        <TabsTrigger v-for="option in deviceFilterOptions" :key="option.value" :value="option.value" class="text-xs">
                             {{ option.label }}
                         </TabsTrigger>
                     </TabsList>
@@ -165,17 +156,21 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
             </Tabs>
 
             <ScrollArea class="min-h-0 flex-1">
-                <div v-if="filteredAccounts.length" class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div v-if="actionError" class="mx-4 mt-4 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                    {{ actionError }}
+                </div>
+
+                <div v-if="filtered.length" class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
                     <DeviceCard
-                        v-for="account in filteredAccounts"
-                        :key="account.slug"
-                        :name="account.name"
-                        :phone="account.phone"
-                        :initials="account.initials"
-                        :status="account.status"
-                        :chats="account.chats"
-                        :unread="account.unread"
-                        :href="`/app/whatsapp/${account.slug}`">
+                        v-for="item in filtered"
+                        :key="item.gowa_device_id"
+                        :name="item.name"
+                        :phone="displayPhone(item)"
+                        :initials="initials(item.name)"
+                        :status="item.status"
+                        :chats="item.chats_count"
+                        :unread="item.unread_count"
+                        :href="`/app/whatsapp/${item.gowa_device_id}`">
                         <template #menu>
                             <DropdownMenu>
                                 <DropdownMenuTrigger as-child>
@@ -184,16 +179,16 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" class="w-48">
-                                    <DropdownMenuItem v-if="account.status === 'disconnected'" @select="toggleConnection(account)">
-                                        <Link2 />
-                                        Hubungkan
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem v-else @select="toggleConnection(account)">
+                                    <DropdownMenuItem v-if="item.status === 'connected'" :disabled="processingId === item.gowa_device_id" @select="disconnect(item)">
                                         <Unlink />
                                         Putuskan sambungan
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem v-else :disabled="processingId === item.gowa_device_id" @select="openPairing(item)">
+                                        <Link2 />
+                                        Hubungkan
+                                    </DropdownMenuItem>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem variant="destructive" @select="requestDelete(account)">
+                                    <DropdownMenuItem variant="destructive" :disabled="processingId === item.gowa_device_id" @select="requestDelete(item)">
                                         <Trash2 />
                                         Hapus perangkat
                                     </DropdownMenuItem>
@@ -236,7 +231,12 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
 
                 <ScrollArea class="min-h-0 flex-1">
                     <div class="flex flex-col gap-0.5 p-2">
-                        <ChatListItem v-for="chat in chats" :key="chat.slug" v-bind="chat" :href="`/app/whatsapp/${selectedAccount?.slug}/${chat.slug}`" :active="chat.slug === selectedChat?.slug" />
+                        <ChatListItem
+                            v-for="chat in chats"
+                            :key="chat.slug"
+                            v-bind="chat"
+                            :href="`/app/whatsapp/${selectedAccount?.gowa_device_id}/${chat.slug}`"
+                            :active="chat.slug === selectedChat?.slug" />
                     </div>
                 </ScrollArea>
             </aside>

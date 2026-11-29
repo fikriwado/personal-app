@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\WhatsAppMessageDirection;
+use App\Enums\WhatsAppMessageStatus;
+use Database\Factories\WhatsAppMessageFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property int $whatsapp_chat_id
+ * @property string|null $gowa_message_id
+ * @property WhatsAppMessageDirection $direction
+ * @property string $type
+ * @property string|null $body
+ * @property string|null $media_path
+ * @property WhatsAppMessageStatus $status
+ * @property Carbon $sent_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['whatsapp_chat_id', 'gowa_message_id', 'direction', 'type', 'body', 'media_path', 'status', 'sent_at'])]
+class WhatsAppMessage extends Model
+{
+    /** @use HasFactory<WhatsAppMessageFactory> */
+    use HasFactory;
+
+    protected $table = 'whatsapp_messages';
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'direction' => WhatsAppMessageDirection::class,
+            'status' => WhatsAppMessageStatus::class,
+            'sent_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<WhatsAppChat, $this>
+     */
+    public function chat(): BelongsTo
+    {
+        return $this->belongsTo(WhatsAppChat::class, 'whatsapp_chat_id');
+    }
+
+    public function isOutgoing(): bool
+    {
+        return $this->direction->isOutgoing();
+    }
+}

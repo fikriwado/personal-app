@@ -29,6 +29,12 @@ const dotClass: Record<AccountStatus, string> = {
     pairing: 'bg-muted-foreground',
     disconnected: 'bg-border',
 };
+
+const statusLabel: Record<AccountStatus, string> = {
+    connected: 'Terhubung',
+    pairing: 'Menunggu tautan',
+    disconnected: 'Belum tertaut',
+};
 </script>
 
 <template>
@@ -64,7 +70,7 @@ const dotClass: Record<AccountStatus, string> = {
                     </template>
                 </span>
                 <Badge :variant="props.status === 'connected' ? 'secondary' : 'outline'" class="shrink-0">
-                    {{ props.status === 'connected' ? 'Terhubung' : 'Belum tertaut' }}
+                    {{ statusLabel[props.status] }}
                 </Badge>
             </div>
         </Link>

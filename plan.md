@@ -58,19 +58,19 @@ Prinsip:
 
 Sudah ada di `.env`/`.env.example` dan `config/whatsapp.php`:
 
-| Key                  | Fungsi                                             |
-| -------------------- | -------------------------------------------------- |
-| `GOWA_ENABLED`       | Saklar integrasi; `false` = tetap pakai data dummy |
-| `GOWA_BASE_URL`      | Base URL server GOWA, tanpa trailing slash         |
-| `GOWA_BASIC_AUTH`    | `user:pass`, sama dengan `APP_BASIC_AUTH` GOWA     |
-| `GOWA_DEVICE_ID`     | Device slot default untuk header `X-Device-Id`     |
-| `GOWA_TIMEOUT`       | Timeout request HTTP (detik)                       |
-| `GOWA_WEBHOOK_SECRET`| Verifikasi `X-Hub-Signature-256` dari GOWA         |
+| Key                   | Fungsi                                             |
+| --------------------- | -------------------------------------------------- |
+| `GOWA_ENABLED`        | Saklar integrasi; `false` = tetap pakai data dummy |
+| `GOWA_BASE_URL`       | Base URL server GOWA, tanpa trailing slash         |
+| `GOWA_BASIC_AUTH`     | `user:pass`, sama dengan `APP_BASIC_AUTH` GOWA     |
+| `GOWA_DEVICE_ID`      | Device slot default untuk header `X-Device-Id`     |
+| `GOWA_TIMEOUT`        | Timeout request HTTP (detik)                       |
+| `GOWA_WEBHOOK_SECRET` | Verifikasi `X-Hub-Signature-256` dari GOWA         |
 
 Tambahan yang akan dibuat saat implementasi:
 
-| Key                      | Fungsi                                        |
-| ------------------------ | --------------------------------------------- |
+| Key                      | Fungsi                                           |
+| ------------------------ | ------------------------------------------------ |
 | `GOWA_WEBHOOK_TOLERANCE` | Toleransi timestamp webhook (detik), default 300 |
 
 Env di sisi server GOWA (bukan repo ini):
@@ -88,20 +88,20 @@ WHATSAPP_AUTO_DOWNLOAD_MEDIA=true
 
 Semua endpoint device memakai header `X-Device-Id`.
 
-| Kebutuhan            | Endpoint GOWA                                  | Catatan                                        |
-| -------------------- | ---------------------------------------------- | ---------------------------------------------- |
-| Daftar device        | `GET /devices`                                 | Sinkronisasi status slot                       |
-| Tambah slot device   | `POST /devices`                                | Body `device_id`, `webhook_url`, opsional      |
-| Login QR             | `GET /app/login`                               | Hasil `qr_link`, `qr_duration`                 |
-| Login kode pairing   | `GET /app/login-with-code?phone=62...`         | Hasil `pair_code`; nomor `^\+?[0-9]{1,15}$`    |
-| Status koneksi       | `GET /app/status`                              | Untuk polling status pairing                   |
-| Logout               | `GET /app/logout`                              | Putuskan perangkat                             |
-| Reconnect            | `GET /app/reconnect`                           | Opsional                                       |
-| Daftar chat          | `GET /chats?limit=&offset=&search=`            | Maks `limit` 100                               |
-| Riwayat pesan        | `GET /chat/{chat_jid}/messages`                | Pagination untuk scroll ke atas                |
-| Kirim teks           | `POST /send/message`                           | Body `phone`/`chat_jid` + `message`            |
-| Kirim media          | `POST /send/{image,file,audio,video}`          | Fase lanjutan                                  |
-| Tanda dibaca         | `POST /message/{message_id}/read`              | Fase lanjutan                                  |
+| Kebutuhan          | Endpoint GOWA                          | Catatan                                     |
+| ------------------ | -------------------------------------- | ------------------------------------------- |
+| Daftar device      | `GET /devices`                         | Sinkronisasi status slot                    |
+| Tambah slot device | `POST /devices`                        | Body `device_id`, `webhook_url`, opsional   |
+| Login QR           | `GET /app/login`                       | Hasil `qr_link`, `qr_duration`              |
+| Login kode pairing | `GET /app/login-with-code?phone=62...` | Hasil `pair_code`; nomor `^\+?[0-9]{1,15}$` |
+| Status koneksi     | `GET /app/status`                      | Untuk polling status pairing                |
+| Logout             | `GET /app/logout`                      | Putuskan perangkat                          |
+| Reconnect          | `GET /app/reconnect`                   | Opsional                                    |
+| Daftar chat        | `GET /chats?limit=&offset=&search=`    | Maks `limit` 100                            |
+| Riwayat pesan      | `GET /chat/{chat_jid}/messages`        | Pagination untuk scroll ke atas             |
+| Kirim teks         | `POST /send/message`                   | Body `phone`/`chat_jid` + `message`         |
+| Kirim media        | `POST /send/{image,file,audio,video}`  | Fase lanjutan                               |
+| Tanda dibaca       | `POST /message/{message_id}/read`      | Fase lanjutan                               |
 
 Catatan perilaku:
 
@@ -117,56 +117,56 @@ walau untuk sekarang satu akun.
 
 ### `whatsapp_devices`
 
-| Kolom              | Tipe                     | Keterangan                          |
-| ------------------ | ------------------------ | ----------------------------------- |
-| `id`               | bigint                   | PK                                  |
-| `user_id`          | foreignId, nullable      | Pemilik device                      |
-| `gowa_device_id`   | string, unique           | Device slot GOWA (`X-Device-Id`)    |
-| `name`             | string                   | Label tampilan (Pribadi, Kantor)    |
-| `phone_number`     | string, nullable         | Diisi setelah pairing berhasil      |
-| `status`           | string (enum)            | `connected`, `pairing`, `disconnected` |
-| `last_connected_at`| timestamp, nullable      |                                     |
-| `timestamps`       |                          |                                     |
+| Kolom               | Tipe                | Keterangan                             |
+| ------------------- | ------------------- | -------------------------------------- |
+| `id`                | bigint              | PK                                     |
+| `user_id`           | foreignId, nullable | Pemilik device                         |
+| `gowa_device_id`    | string, unique      | Device slot GOWA (`X-Device-Id`)       |
+| `name`              | string              | Label tampilan (Pribadi, Kantor)       |
+| `phone_number`      | string, nullable    | Diisi setelah pairing berhasil         |
+| `status`            | string (enum)       | `connected`, `pairing`, `disconnected` |
+| `last_connected_at` | timestamp, nullable |                                        |
+| `timestamps`        |                     |                                        |
 
 ### `whatsapp_chats`
 
-| Kolom                 | Tipe                | Keterangan                          |
-| --------------------- | ------------------- | ----------------------------------- |
-| `id`                  | bigint              | PK                                  |
-| `whatsapp_device_id`  | foreignId           | Relasi device                       |
-| `jid`                 | string              | `628...@s.whatsapp.net` / `...@g.us`|
-| `name`                | string              | Nama kontak/grup                    |
-| `is_group`            | boolean             |                                     |
-| `unread_count`        | unsigned int        |                                     |
-| `last_message_preview`| string, nullable    |                                     |
-| `last_message_at`     | timestamp, nullable |                                     |
-| `timestamps`          |                     | Unique: (`whatsapp_device_id`, `jid`)|
+| Kolom                  | Tipe                | Keterangan                            |
+| ---------------------- | ------------------- | ------------------------------------- |
+| `id`                   | bigint              | PK                                    |
+| `whatsapp_device_id`   | foreignId           | Relasi device                         |
+| `jid`                  | string              | `628...@s.whatsapp.net` / `...@g.us`  |
+| `name`                 | string              | Nama kontak/grup                      |
+| `is_group`             | boolean             |                                       |
+| `unread_count`         | unsigned int        |                                       |
+| `last_message_preview` | string, nullable    |                                       |
+| `last_message_at`      | timestamp, nullable |                                       |
+| `timestamps`           |                     | Unique: (`whatsapp_device_id`, `jid`) |
 
 ### `whatsapp_messages`
 
-| Kolom               | Tipe                | Keterangan                                   |
-| ------------------- | ------------------- | -------------------------------------------- |
-| `id`                | bigint              | PK                                           |
-| `whatsapp_chat_id`  | foreignId           | Relasi chat                                  |
-| `gowa_message_id`   | string              | ID pesan GOWA; unik per device               |
-| `direction`         | string (enum)       | `incoming`, `outgoing`                       |
-| `type`              | string              | `text`, `image`, `document`, dst.            |
-| `body`              | text, nullable      | Teks pesan                                  |
-| `media_path`        | string, nullable    | Path lokal hasil download (fase media)       |
-| `status`            | string (enum)       | `pending`, `sent`, `delivered`, `read`, `failed` |
-| `sent_at`           | timestamp           | Waktu dari GOWA                              |
-| `timestamps`        |                     | Index: (`whatsapp_chat_id`, `sent_at`)       |
+| Kolom              | Tipe             | Keterangan                                       |
+| ------------------ | ---------------- | ------------------------------------------------ |
+| `id`               | bigint           | PK                                               |
+| `whatsapp_chat_id` | foreignId        | Relasi chat                                      |
+| `gowa_message_id`  | string           | ID pesan GOWA; unik per device                   |
+| `direction`        | string (enum)    | `incoming`, `outgoing`                           |
+| `type`             | string           | `text`, `image`, `document`, dst.                |
+| `body`             | text, nullable   | Teks pesan                                       |
+| `media_path`       | string, nullable | Path lokal hasil download (fase media)           |
+| `status`           | string (enum)    | `pending`, `sent`, `delivered`, `read`, `failed` |
+| `sent_at`          | timestamp        | Waktu dari GOWA                                  |
+| `timestamps`       |                  | Index: (`whatsapp_chat_id`, `sent_at`)           |
 
 ### `whatsapp_webhook_events`
 
-| Kolom          | Tipe                | Keterangan                             |
-| -------------- | ------------------- | -------------------------------------- |
-| `id`           | bigint              | PK                                     |
-| `gowa_device_id`| string, nullable   |                                        |
-| `event`        | string              | `message`, `message.ack`, dst.         |
-| `payload`      | json                | Body mentah untuk audit/replay         |
-| `processed_at` | timestamp, nullable | Null = belum diproses                  |
-| `timestamps`   |                     | Index unik untuk idempotensi           |
+| Kolom            | Tipe                | Keterangan                     |
+| ---------------- | ------------------- | ------------------------------ |
+| `id`             | bigint              | PK                             |
+| `gowa_device_id` | string, nullable    |                                |
+| `event`          | string              | `message`, `message.ack`, dst. |
+| `payload`        | json                | Body mentah untuk audit/replay |
+| `processed_at`   | timestamp, nullable | Null = belum diproses          |
+| `timestamps`     |                     | Index unik untuk idempotensi   |
 
 ## 7. Enum
 
@@ -261,11 +261,11 @@ Perubahan pada `resources/js/pages/WhatsApp/Index.vue`:
   `activeDevice`, `activeChat`, `flash`.
 - `filter` tab tetap lokal (computed dari props), bukan request baru.
 - Aksi pakai Inertia `router`:
-  - `router.post('/app/whatsapp/devices')` untuk tambah slot.
-  - `router.post(.../pair, { phone })` untuk kode pairing.
-  - `router.post(.../logout)` untuk putuskan.
-  - `router.delete(.../devices/{id})` untuk hapus.
-  - `router.post(.../messages, { body })` untuk kirim pesan.
+    - `router.post('/app/whatsapp/devices')` untuk tambah slot.
+    - `router.post(.../pair, { phone })` untuk kode pairing.
+    - `router.post(.../logout)` untuk putuskan.
+    - `router.delete(.../devices/{id})` untuk hapus.
+    - `router.post(.../messages, { body })` untuk kirim pesan.
 - Validasi tetap di backend; error ditampilkan dari `errors` Inertia.
 
 Composable baru di `resources/js/composables`:
@@ -316,20 +316,20 @@ Komponen:
 ## 12. Testing (Pest)
 
 - `tests/Feature/WhatsApp/DeviceTest.php`
-  - list device dari repository, status mapping
-  - tambah device memanggil GOWA client (fake)
-  - pairing code validasi nomor, error `already logged in`
-  - hapus device memanggil logout + hapus baris DB
+    - list device dari repository, status mapping
+    - tambah device memanggil GOWA client (fake)
+    - pairing code validasi nomor, error `already logged in`
+    - hapus device memanggil logout + hapus baris DB
 - `tests/Feature/WhatsApp/ChatTest.php`
-  - halaman chat memuat props dari repository
-  - chat tidak dikenal → 404
+    - halaman chat memuat props dari repository
+    - chat tidak dikenal → 404
 - `tests/Feature/WhatsApp/MessageTest.php`
-  - kirim pesan sukses & gagal (GOWA error)
-  - validasi body kosong
+    - kirim pesan sukses & gagal (GOWA error)
+    - validasi body kosong
 - `tests/Feature/WhatsApp/WebhookTest.php`
-  - signature valid/invalid
-  - event duplikat tidak double-insert
-  - event `message` membuat chat + pesan
+    - signature valid/invalid
+    - event duplikat tidak double-insert
+    - event `message` membuat chat + pesan
 - `tests/Unit/Services/WhatsApp/GowaClientTest.php` — `Http::fake()` untuk
   semua endpoint, termasuk timeout dan 401.
 
@@ -339,28 +339,28 @@ nyata ke GOWA.
 ## 13. Fase kerja
 
 1. **Fondasi**
-   - [ ] Enum + migration + model + factory (`whatsapp_*`).
-   - [ ] `GowaClient` + exception domain + test `Http::fake()`.
+    - [x] Enum + migration + model + factory (`whatsapp_*`).
+    - [x] `GowaClient` + exception domain + test `Http::fake()`.
 2. **Device**
-   - [ ] `DeviceRepository`, `DeviceService`, `DeviceResource`.
-   - [ ] Endpoint list/store/delete/logout/status/qr + proxy gambar.
-   - [ ] Ganti tab filter & card action di UI ke data nyata.
+    - [x] `DeviceRepository`, `DeviceService`, `DeviceResource`.
+    - [x] Endpoint list/store/delete/logout/status/qr + QR sebagai data URL.
+    - [x] Ganti tab filter & card action di UI ke data nyata.
 3. **Pairing**
-   - [ ] `PairDeviceDialog` fungsional (QR + kode).
-   - [ ] Polling status + countdown expiry.
+    - [x] `PairDeviceDialog` fungsional (QR + kode).
+    - [x] Polling status + countdown expiry.
 4. **Chat & pesan**
-   - [ ] Sinkronisasi daftar chat saat halaman dibuka.
-   - [ ] Halaman detail chat memuat pesan dari DB/GOWA.
-   - [ ] Kirim pesan teks.
+    - [ ] Sinkronisasi daftar chat saat halaman dibuka.
+    - [ ] Halaman detail chat memuat pesan dari DB/GOWA.
+    - [ ] Kirim pesan teks.
 5. **Webhook**
-   - [ ] Route + CSRF exception + middleware signature.
-   - [ ] `ProcessWebhookEvent` job + idempotensi.
-   - [ ] Update preview chat dan unread count.
+    - [ ] Route + CSRF exception + middleware signature.
+    - [ ] `ProcessWebhookEvent` job + idempotensi.
+    - [ ] Update preview chat dan unread count.
 6. **Penyelesaian**
-   - [ ] Loading/empty/error state di semua halaman.
-   - [ ] Hapus seluruh data dummy dan flag `GOWA_ENABLED`.
-   - [ ] Pint, `npm run check`, `npm run lint`, `npm run types:check`,
-         `php artisan test`, `npm run build`.
+    - [ ] Loading/empty/error state di semua halaman.
+    - [ ] Hapus seluruh data dummy dan flag `GOWA_ENABLED`.
+    - [ ] Pint, `npm run check`, `npm run lint`, `npm run types:check`,
+          `php artisan test`, `npm run build`.
 
 ## 14. Risiko dan catatan
 

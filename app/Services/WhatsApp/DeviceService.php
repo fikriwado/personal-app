@@ -102,6 +102,11 @@ class DeviceService
         return $this->repository->update($device, $attributes);
     }
 
+    public function rename(WhatsAppDevice $device, string $name): WhatsAppDevice
+    {
+        return $this->repository->update($device, ['name' => $name]);
+    }
+
     public function disconnect(WhatsAppDevice $device): WhatsAppDevice
     {
         try {

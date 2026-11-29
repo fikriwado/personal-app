@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { MessageSquare, MessagesSquare } from '@lucide/vue';
+import { PhChat, PhChats } from '@phosphor-icons/vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { cn } from 'cn';
@@ -61,11 +61,11 @@ const statusLabel: Record<AccountStatus, string> = {
 
             <div class="flex items-center justify-between gap-2 border-t pt-3">
                 <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <MessageSquare class="size-3.5" />
+                    <PhChat weight="duotone" class="size-3.5" />
                     {{ props.chats }} chat
                     <template v-if="props.unread">
                         <span class="text-muted-foreground/60">·</span>
-                        <MessagesSquare class="size-3.5" />
+                        <PhChats weight="duotone" class="size-3.5" />
                         {{ props.unread }} baru
                     </template>
                 </span>

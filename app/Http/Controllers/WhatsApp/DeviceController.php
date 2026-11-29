@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\WhatsApp\Concerns\MapsGowaErrors;
 use App\Http\Requests\WhatsApp\PairDeviceRequest;
 use App\Http\Requests\WhatsApp\StoreDeviceRequest;
+use App\Http\Requests\WhatsApp\UpdateDeviceRequest;
 use App\Http\Resources\WhatsApp\DeviceResource;
 use App\Models\WhatsAppDevice;
 use App\Services\WhatsApp\DeviceService;
@@ -36,6 +37,15 @@ class DeviceController extends Controller
         return response()->json([
             'device' => new DeviceResource($device),
         ], 201);
+    }
+
+    public function update(UpdateDeviceRequest $request, WhatsAppDevice $device): JsonResponse
+    {
+        $device = $this->service->rename($device, $request->string('name')->toString());
+
+        return response()->json([
+            'device' => new DeviceResource($device),
+        ]);
     }
 
     public function destroy(WhatsAppDevice $device): JsonResponse|Response

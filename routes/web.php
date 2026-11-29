@@ -29,6 +29,8 @@ Route::get('/app/whatsapp/devices', [DeviceController::class, 'index'])->name('a
 
 Route::post('/app/whatsapp/devices', [DeviceController::class, 'store'])->name('app.whatsapp.devices.store');
 
+Route::patch('/app/whatsapp/devices/{device}', [DeviceController::class, 'update'])->name('app.whatsapp.devices.update');
+
 Route::delete('/app/whatsapp/devices/{device}', [DeviceController::class, 'destroy'])->name('app.whatsapp.devices.destroy');
 
 Route::post('/app/whatsapp/devices/{device}/qr', [DeviceController::class, 'qr'])->name('app.whatsapp.devices.qr');

@@ -162,6 +162,26 @@ test('deletes the device slot on gowa and in the database', function () {
         && $request->url() === 'http://gowa.test/devices/'.$device->gowa_device_id);
 });
 
+test('updates the device label', function () {
+    $device = WhatsAppDevice::factory()->create(['name' => 'Lama']);
+
+    $this->patchJson(route('app.whatsapp.devices.update', $device), ['name' => 'Pribadi'])
+        ->assertOk()
+        ->assertJsonPath('device.name', 'Pribadi');
+
+    expect($device->refresh()->name)->toBe('Pribadi');
+});
+
+test('requires a device label when updating', function () {
+    $device = WhatsAppDevice::factory()->create(['name' => 'Lama']);
+
+    $this->patchJson(route('app.whatsapp.devices.update', $device), ['name' => ''])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('name');
+
+    expect($device->refresh()->name)->toBe('Lama');
+});
+
 test('returns a service unavailable response when gowa is down', function () {
     $device = WhatsAppDevice::factory()->disconnected()->create();
 

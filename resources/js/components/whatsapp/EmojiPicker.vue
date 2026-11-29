@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search, Smile } from '@lucide/vue';
+import { PhMagnifyingGlass, PhSmiley } from '@phosphor-icons/vue';
 import { computed, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,13 +76,13 @@ function updateOpen(open: boolean): void {
     <Popover :open="open" @update:open="updateOpen">
         <PopoverTrigger as-child>
             <Button variant="ghost" size="icon-sm" type="button" aria-label="Emoji" :disabled="disabled">
-                <Smile />
+                <PhSmiley weight="duotone" />
             </Button>
         </PopoverTrigger>
 
         <PopoverContent align="end" side="top" class="w-80 max-w-[calc(100vw-2rem)] p-0">
             <div class="flex items-center gap-2 border-b px-2.5 py-2">
-                <Search class="size-3.5 shrink-0 text-muted-foreground" />
+                <PhMagnifyingGlass weight="duotone" class="size-3.5 shrink-0 text-muted-foreground" />
                 <Input
                     v-model="query"
                     type="search"

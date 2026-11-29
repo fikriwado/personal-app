@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { FileText, Info, Link2, Loader2, Mail, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Plus, Search, Send, Trash2, Unlink, X, Tag } from '@lucide/vue';
+import { Info, Loader2, Mail, MessageSquareOff, MessageSquarePlus, Plus, Send, X, Tag } from '@lucide/vue';
+import { PhDotsThreeVertical, PhFileText, PhLinkBreak, PhLinkSimple, PhMagnifyingGlass, PhPaperclip, PhPencilSimple, PhTrash } from '@phosphor-icons/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -21,6 +22,7 @@ import ChatLabelDialog from '@/components/whatsapp/ChatLabelDialog.vue';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import EmojiPicker from '@/components/whatsapp/EmojiPicker.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
+import DeviceEditDialog from '@/components/whatsapp/DeviceEditDialog.vue';
 import MessageStatus from '@/components/whatsapp/MessageStatus.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
 import { useChatAvatar } from '@/composables/useChatAvatar';
@@ -90,6 +92,7 @@ const labelDialogChat = ref<WhatsAppChat | null>(null);
 const pairingOpen = ref(false);
 const pairingDevice = ref<WhatsAppDevice | null>(null);
 const pendingDelete = ref<WhatsAppDevice | null>(null);
+const editingDevice = ref<WhatsAppDevice | null>(null);
 
 const draft = ref('');
 const emojiOpen = ref(false);
@@ -368,6 +371,16 @@ function requestDelete(device: WhatsAppDevice): void {
     pendingDelete.value = device;
 }
 
+function openEdit(device: WhatsAppDevice): void {
+    editingDevice.value = device;
+}
+
+function closeEditDialog(open: boolean): void {
+    if (!open) {
+        editingDevice.value = null;
+    }
+}
+
 async function confirmDelete(): Promise<void> {
     const device = pendingDelete.value;
     pendingDelete.value = null;
@@ -581,6 +594,8 @@ function onPaste(event: ClipboardEvent): void {
 
         <PairDeviceDialog v-model:open="pairingOpen" :device="pairingDevice" @created="reloadDevices" @connected="reloadDevices" />
 
+        <DeviceEditDialog :open="editingDevice !== null" :device="editingDevice" @update:open="closeEditDialog" @saved="reloadDevices" />
+
         <AlertDialog :open="pendingDelete !== null" @update:open="closeDeleteDialog">
             <AlertDialogContent>
                 <AlertDialogHeader>
@@ -627,23 +642,27 @@ function onPaste(event: ClipboardEvent): void {
                             <DropdownMenu>
                                 <DropdownMenuTrigger as-child>
                                     <Button variant="ghost" size="icon-sm" type="button" aria-label="Menu perangkat">
-                                        <MoreVertical />
+                                        <PhDotsThreeVertical weight="duotone" />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" class="w-48">
                                     <DropdownMenuItem v-if="item.status === 'connected'" :disabled="processingId === item.gowa_device_id" @select="disconnect(item)">
                                         <Loader2 v-if="processingId === item.gowa_device_id" class="animate-spin" />
-                                        <Unlink v-else />
+                                        <PhLinkBreak v-else weight="duotone" />
                                         Putuskan sambungan
                                     </DropdownMenuItem>
                                     <DropdownMenuItem v-else :disabled="processingId === item.gowa_device_id" @select="openPairing(item)">
-                                        <Link2 />
+                                        <PhLinkSimple weight="duotone" />
                                         Hubungkan
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem :disabled="processingId === item.gowa_device_id" @select="openEdit(item)">
+                                        <PhPencilSimple weight="duotone" />
+                                        Edit perangkat
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem variant="destructive" :disabled="processingId === item.gowa_device_id" @select="requestDelete(item)">
                                         <Loader2 v-if="processingId === item.gowa_device_id" class="animate-spin" />
-                                        <Trash2 v-else />
+                                        <PhTrash v-else weight="duotone" />
                                         Hapus perangkat
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -668,7 +687,7 @@ function onPaste(event: ClipboardEvent): void {
             <aside class="flex w-full min-w-0 flex-col border-r md:w-80 md:shrink-0">
                 <div class="flex h-14 shrink-0 items-center gap-1 border-b px-2">
                     <div class="relative min-w-0 flex-1">
-                        <Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <PhMagnifyingGlass weight="duotone" class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input v-model="chatSearch" class="h-8 pl-8 text-xs" placeholder="Cari chat atau nama" />
                     </div>
                     <ChatLabelFilter v-model="chatLabel" :labels="props.labels" @manage="openLabelDialog(null)" />
@@ -742,7 +761,7 @@ function onPaste(event: ClipboardEvent): void {
                     </div>
                     <div class="flex shrink-0 items-center gap-0.5">
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Cari pesan" :aria-expanded="messageSearchOpen" @click="toggleMessageSearch">
-                            <Search />
+                            <PhMagnifyingGlass weight="duotone" />
                         </Button>
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Info kontak" @click="chatInfoOpen = true">
                             <Info />
@@ -751,7 +770,7 @@ function onPaste(event: ClipboardEvent): void {
                 </div>
 
                 <div v-if="messageSearchOpen" ref="messageSearchBar" class="flex h-11 shrink-0 items-center gap-2 border-b px-3">
-                    <Search class="size-3.5 shrink-0 text-muted-foreground" />
+                    <PhMagnifyingGlass weight="duotone" class="size-3.5 shrink-0 text-muted-foreground" />
                     <Input
                         v-model="messageQuery"
                         type="search"
@@ -788,7 +807,7 @@ function onPaste(event: ClipboardEvent): void {
                                     class="max-h-80 w-full rounded-lg object-contain" />
                                 <audio v-else-if="(message.type === 'audio' || message.type === 'ptt') && mediaUrl(message)" :src="mediaUrl(message)" controls class="w-64 max-w-full" />
                                 <a v-else-if="message.type === 'document' && mediaUrl(message)" :href="mediaUrl(message)" target="_blank" rel="noopener" class="flex items-center gap-2 py-0.5">
-                                    <FileText class="size-5 shrink-0 opacity-80" />
+                                    <PhFileText weight="duotone" class="size-5 shrink-0 opacity-80" />
                                     <span class="min-w-0 flex-1 truncate text-sm">{{ message.media_filename ?? 'Dokumen' }}</span>
                                     <span class="shrink-0 text-[10px] tabular-nums opacity-70">{{ formatter.fileSize(message.media_size) }}</span>
                                 </a>
@@ -805,7 +824,7 @@ function onPaste(event: ClipboardEvent): void {
                             <div class="max-w-[75%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground" :class="message.type !== 'document' && message.previewUrl ? 'w-72' : ''">
                                 <img v-if="message.previewUrl" :src="message.previewUrl" alt="" class="max-h-80 w-full rounded-lg object-contain" />
                                 <div v-else-if="message.type === 'document'" class="flex items-center gap-2 py-0.5">
-                                    <FileText class="size-5 shrink-0 opacity-80" />
+                                    <PhFileText weight="duotone" class="size-5 shrink-0 opacity-80" />
                                     <span class="min-w-0 flex-1 truncate text-sm">{{ message.filename ?? 'Dokumen' }}</span>
                                     <span class="shrink-0 text-[10px] tabular-nums opacity-70">{{ formatter.fileSize(message.size) }}</span>
                                 </div>
@@ -825,7 +844,7 @@ function onPaste(event: ClipboardEvent): void {
                     <form class="flex items-center gap-2 px-3 py-2" @submit.prevent="sendMessage" @paste="onPaste">
                         <input ref="fileInput" type="file" multiple class="hidden" @change="onFileSelected" />
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Lampirkan file" :disabled="!isConnected" @click="pickFile">
-                            <Paperclip />
+                            <PhPaperclip weight="duotone" />
                         </Button>
                         <Input v-model="draft" class="h-9" placeholder="Ketik pesan atau tempel file" :disabled="!isConnected" />
                         <EmojiPicker v-model:open="emojiOpen" :disabled="!isConnected" @select="insertEmoji" />
@@ -857,7 +876,7 @@ function onPaste(event: ClipboardEvent): void {
                 <div v-if="activeAttachment" class="relative flex min-h-[36vh] items-center justify-center rounded-xl bg-muted/50 p-3">
                     <img v-if="activeAttachment.previewUrl" :src="activeAttachment.previewUrl" alt="" class="max-h-[45vh] max-w-full rounded-lg object-contain" />
                     <div v-else class="flex flex-col items-center gap-3 text-center">
-                        <FileText class="size-12 text-muted-foreground" />
+                        <PhFileText weight="duotone" class="size-12 text-muted-foreground" />
                         <div>
                             <p class="max-w-xs truncate text-sm font-medium">{{ activeAttachment.file.name }}</p>
                             <p class="text-xs text-muted-foreground">{{ formatter.fileSize(activeAttachment.file.size) }}</p>
@@ -885,7 +904,7 @@ function onPaste(event: ClipboardEvent): void {
                         :class="item.id === activeAttachment?.id ? 'ring-2 ring-primary' : ''"
                         @click="activeAttachmentId = item.id">
                         <img v-if="item.previewUrl" :src="item.previewUrl" alt="" class="size-full object-cover" />
-                        <FileText v-else class="size-5 text-muted-foreground" />
+                        <PhFileText v-else weight="duotone" class="size-5 text-muted-foreground" />
                     </Button>
                     <Button variant="outline" type="button" class="size-14 shrink-0 rounded-lg" :disabled="attachmentSending" aria-label="Tambah file" @click="pickFile">
                         <Plus />

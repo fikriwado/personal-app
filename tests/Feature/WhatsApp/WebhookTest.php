@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\WhatsAppDeviceStatus;
 use App\Enums\WhatsAppMessageStatus;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
@@ -145,6 +146,42 @@ test('matches the device by its paired number when gowa sends no session id', fu
 
     expect(WhatsAppChat::sole()->whatsapp_device_id)->toBe($device->id)
         ->and(WhatsAppMessage::count())->toBe(1);
+});
+
+test('marks the device disconnected when gowa reports it logged out', function (string $event, array $payload) {
+    $device = WhatsAppDevice::factory()->create(['status' => WhatsAppDeviceStatus::Connected]);
+
+    postSignedWebhook($this, [
+        'event' => $event,
+        'device_id' => '6281111111111@s.whatsapp.net',
+        'session_id' => $device->gowa_device_id,
+        'timestamp' => '2026-11-29T05:00:00Z',
+        'payload' => $payload,
+    ])->assertStatus(202);
+
+    expect($device->refresh()->status)->toBe(WhatsAppDeviceStatus::Disconnected);
+})->with([
+    'logged out' => ['device.logged_out', ['code' => 401, 'reason' => 'logged out from another device']],
+    'temporary ban' => ['device.temporary_ban', ['code' => 101, 'reason' => 'too many messages', 'expires_in_seconds' => 86400]],
+]);
+
+test('a later logout with the same reason is not treated as a duplicate', function () {
+    $device = WhatsAppDevice::factory()->create(['status' => WhatsAppDeviceStatus::Connected]);
+    $logout = fn (string $timestamp): array => [
+        'event' => 'device.logged_out',
+        'device_id' => '6281111111111@s.whatsapp.net',
+        'session_id' => $device->gowa_device_id,
+        'timestamp' => $timestamp,
+        'payload' => ['code' => 401, 'reason' => 'logged out from another device'],
+    ];
+
+    postSignedWebhook($this, $logout('2026-11-29T05:00:00Z'))->assertStatus(202);
+    $device->update(['status' => WhatsAppDeviceStatus::Connected]);
+
+    postSignedWebhook($this, $logout('2026-12-02T08:00:00Z'))->assertStatus(202);
+
+    expect($device->refresh()->status)->toBe(WhatsAppDeviceStatus::Disconnected)
+        ->and(WhatsAppWebhookEvent::count())->toBe(2);
 });
 
 test('rejects a webhook with an invalid signature', function () {

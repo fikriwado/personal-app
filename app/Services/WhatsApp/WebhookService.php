@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Enums\WhatsAppDeviceStatus;
 use App\Enums\WhatsAppMessageDirection;
 use App\Enums\WhatsAppMessageStatus;
 use App\Models\WhatsAppDevice;
@@ -31,9 +32,12 @@ class WebhookService
         $event = (string) ($payload['event'] ?? '');
         $deviceId = $this->deviceIdentifier($payload);
         $body = $payload['payload'] ?? [];
+        // The top-level timestamp keeps repeat device events (a second logout
+        // with the same reason) apart, while GOWA retries resend it unchanged.
         $dedupeKey = hash('sha256', implode('|', [
             $deviceId ?? '',
             $event,
+            (string) ($payload['timestamp'] ?? ''),
             (string) json_encode(is_array($body) ? $body : [], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         ]));
 
@@ -55,6 +59,11 @@ class WebhookService
                 $this->processMessage($device, $event);
             } elseif ($event->event === 'message.ack') {
                 $this->processAck($device, $event);
+            } elseif (in_array($event->event, ['device.logged_out', 'device.temporary_ban'], true)) {
+                // Unlinked from the phone or banned by WhatsApp: stop showing
+                // the number as connected so sending is blocked and the user
+                // sees it needs attention. Re-pairing sets it connected again.
+                $this->devices->update($device, ['status' => WhatsAppDeviceStatus::Disconnected]);
             }
         }
 

@@ -11,22 +11,36 @@ export const chatFilterOptions: { value: ChatFilter; label: string }[] = [
 
 export function useChatFilter(chats: Ref<WhatsAppChat[]>) {
     const filter = ref<ChatFilter>('all');
+    const search = ref('');
 
     const filtered = computed(() => {
-        if (filter.value === 'unread') {
-            return chats.value.filter((chat) => chat.unread_count > 0);
-        }
+        const query = search.value.trim().toLowerCase();
 
-        if (filter.value === 'groups') {
-            return chats.value.filter((chat) => chat.is_group);
-        }
+        return chats.value.filter((chat) => {
+            if (query !== '') {
+                const haystack =
+                    `${chat.name} ${chat.last_message_preview ?? ''}`.toLowerCase();
 
-        return chats.value;
+                if (!haystack.includes(query)) {
+                    return false;
+                }
+            }
+
+            if (filter.value === 'unread') {
+                return chat.unread_count > 0;
+            }
+
+            if (filter.value === 'groups') {
+                return chat.is_group;
+            }
+
+            return true;
+        });
     });
 
     function setFilter(value: unknown): void {
         filter.value = String(value) as ChatFilter;
     }
 
-    return { filter, filtered, setFilter };
+    return { filter, search, filtered, setFilter };
 }

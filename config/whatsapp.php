@@ -12,8 +12,6 @@ return [
     |
     */
 
-    'enabled' => (bool) env('GOWA_ENABLED', false),
-
     'base_url' => rtrim((string) env('GOWA_BASE_URL', 'http://127.0.0.1:3000'), '/'),
 
     'basic_auth' => env('GOWA_BASIC_AUTH'),

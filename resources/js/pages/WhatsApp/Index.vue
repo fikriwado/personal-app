@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { CheckCheck, Link2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
+import { CheckCheck, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -41,7 +41,7 @@ const { filter, filtered, setFilter } = useDeviceFilter(devices);
 const { processingId, error: actionError, disconnect, remove } = useDeviceActions(reloadDevices);
 
 const chats = computed(() => props.chats);
-const { filter: chatFilter, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chats);
+const { filter: chatFilter, search: chatSearch, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chats);
 
 const pairingOpen = ref(false);
 const pairingDevice = ref<WhatsAppDevice | null>(null);
@@ -196,7 +196,8 @@ async function sendMessage(): Promise<void> {
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" class="w-48">
                                     <DropdownMenuItem v-if="item.status === 'connected'" :disabled="processingId === item.gowa_device_id" @select="disconnect(item)">
-                                        <Unlink />
+                                        <Loader2 v-if="processingId === item.gowa_device_id" class="animate-spin" />
+                                        <Unlink v-else />
                                         Putuskan sambungan
                                     </DropdownMenuItem>
                                     <DropdownMenuItem v-else :disabled="processingId === item.gowa_device_id" @select="openPairing(item)">
@@ -205,7 +206,8 @@ async function sendMessage(): Promise<void> {
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem variant="destructive" :disabled="processingId === item.gowa_device_id" @select="requestDelete(item)">
-                                        <Trash2 />
+                                        <Loader2 v-if="processingId === item.gowa_device_id" class="animate-spin" />
+                                        <Trash2 v-else />
                                         Hapus perangkat
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -231,7 +233,7 @@ async function sendMessage(): Promise<void> {
                 <div class="flex h-14 shrink-0 items-center border-b px-2">
                     <div class="relative w-full">
                         <Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <Input class="h-8 pl-8 text-xs" placeholder="Cari chat atau nama" />
+                        <Input v-model="chatSearch" class="h-8 pl-8 text-xs" placeholder="Cari chat atau nama" />
                     </div>
                 </div>
 
@@ -328,7 +330,8 @@ async function sendMessage(): Promise<void> {
                             <Smile />
                         </Button>
                         <Button size="icon-sm" type="submit" aria-label="Kirim pesan" :disabled="!canSend">
-                            <Send />
+                            <Loader2 v-if="isSending" class="animate-spin" />
+                            <Send v-else />
                         </Button>
                     </form>
                 </div>

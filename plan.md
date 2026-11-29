@@ -58,14 +58,13 @@ Prinsip:
 
 Sudah ada di `.env`/`.env.example` dan `config/whatsapp.php`:
 
-| Key                   | Fungsi                                             |
-| --------------------- | -------------------------------------------------- |
-| `GOWA_ENABLED`        | Saklar integrasi; `false` = tetap pakai data dummy |
-| `GOWA_BASE_URL`       | Base URL server GOWA, tanpa trailing slash         |
-| `GOWA_BASIC_AUTH`     | `user:pass`, sama dengan `APP_BASIC_AUTH` GOWA     |
-| `GOWA_DEVICE_ID`      | Device slot default untuk header `X-Device-Id`     |
-| `GOWA_TIMEOUT`        | Timeout request HTTP (detik)                       |
-| `GOWA_WEBHOOK_SECRET` | Verifikasi `X-Hub-Signature-256` dari GOWA         |
+| Key                   | Fungsi                                         |
+| --------------------- | ---------------------------------------------- |
+| `GOWA_BASE_URL`       | Base URL server GOWA, tanpa trailing slash     |
+| `GOWA_BASIC_AUTH`     | `user:pass`, sama dengan `APP_BASIC_AUTH` GOWA |
+| `GOWA_DEVICE_ID`      | Device slot default untuk header `X-Device-Id` |
+| `GOWA_TIMEOUT`        | Timeout request HTTP (detik)                   |
+| `GOWA_WEBHOOK_SECRET` | Verifikasi `X-Hub-Signature-256` dari GOWA     |
 
 Tambahan yang akan dibuat saat implementasi:
 
@@ -357,9 +356,9 @@ nyata ke GOWA.
     - [x] `ProcessWebhookEvent` job + idempotensi.
     - [x] Update preview chat dan unread count.
 6. **Penyelesaian**
-    - [ ] Loading/empty/error state di semua halaman.
-    - [ ] Hapus seluruh data dummy dan flag `GOWA_ENABLED`.
-    - [ ] Pint, `npm run check`, `npm run lint`, `npm run types:check`,
+    - [x] Loading/empty/error state di semua halaman.
+    - [x] Hapus seluruh data dummy dan flag `GOWA_ENABLED`.
+    - [x] Pint, `npm run check`, `npm run lint`, `npm run types:check`,
           `php artisan test`, `npm run build`.
 
 ## 14. Risiko dan catatan

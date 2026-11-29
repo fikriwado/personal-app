@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { CheckCheck, Link2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -15,23 +15,53 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
+import { chatFilterOptions, useChatFilter } from '@/composables/useChatFilter';
+import { useChatMessages } from '@/composables/useChatMessages';
+import { useChatScroll } from '@/composables/useChatScroll';
 import { reloadDevices, useDeviceActions } from '@/composables/useDeviceActions';
 import { deviceFilterOptions, useDeviceFilter } from '@/composables/useDeviceFilter';
-import type { WhatsAppDevice } from '@/types/whatsapp';
+import { useWhatsAppFormat } from '@/composables/useWhatsAppFormat';
+import type { WhatsAppChat, WhatsAppDevice, WhatsAppMessage } from '@/types/whatsapp';
 
 const props = defineProps<{
     device: string | null;
     chat: string | null;
     devices: WhatsAppDevice[];
+    activeDevice: WhatsAppDevice | null;
+    chats: WhatsAppChat[];
+    activeChat: WhatsAppChat | null;
+    messages: WhatsAppMessage[];
+    gatewayAvailable: boolean;
 }>();
+
+const formatter = useWhatsAppFormat();
 
 const devices = computed(() => props.devices);
 const { filter, filtered, setFilter } = useDeviceFilter(devices);
 const { processingId, error: actionError, disconnect, remove } = useDeviceActions(reloadDevices);
 
+const chats = computed(() => props.chats);
+const { filter: chatFilter, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chats);
+
 const pairingOpen = ref(false);
 const pairingDevice = ref<WhatsAppDevice | null>(null);
 const pendingDelete = ref<WhatsAppDevice | null>(null);
+
+const draft = ref('');
+const messageViewport = ref<HTMLElement | null>(null);
+
+function reloadChat(): void {
+    router.reload({ only: ['chats', 'messages', 'activeChat', 'gatewayAvailable'] });
+}
+
+const { isSending, error: sendError, send } = useChatMessages(reloadChat);
+const { scrollToBottom } = useChatScroll(messageViewport, () => props.messages.length);
+
+watch(() => props.activeChat?.id, scrollToBottom);
+
+const selectedAccount = computed(() => props.activeDevice);
+const selectedChat = computed(() => props.activeChat);
+const canSend = computed(() => selectedAccount.value?.status === 'connected' && !isSending.value && draft.value.trim() !== '');
 
 function openPairing(device: WhatsAppDevice | null): void {
     pairingDevice.value = device;
@@ -57,40 +87,26 @@ function closeDeleteDialog(open: boolean): void {
     }
 }
 
-function initials(name: string): string {
-    const letters = name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((word) => word[0]?.toUpperCase() ?? '')
-        .join('');
+function chatHref(chat: WhatsAppChat): string {
+    const account = selectedAccount.value;
 
-    return letters || 'WA';
+    return account === null ? '#' : `/app/whatsapp/${account.gowa_device_id}/${encodeURIComponent(chat.jid)}`;
 }
 
-function displayPhone(device: WhatsAppDevice): string {
-    return device.phone_number ? `+${device.phone_number}` : 'Belum ditautkan';
+async function sendMessage(): Promise<void> {
+    const account = selectedAccount.value;
+    const chat = selectedChat.value;
+
+    if (account === null || chat === null) {
+        return;
+    }
+
+    const sent = await send(account.gowa_device_id, chat.jid, draft.value);
+
+    if (sent) {
+        draft.value = '';
+    }
 }
-
-const chats = [
-    { slug: 'dewi-lestari', name: 'Dewi Lestari', initials: 'DL', preview: 'Nanti sore jadi kan?', time: '12:04', unread: 2, online: true },
-    { slug: 'tim-produk', name: 'Tim Produk', initials: 'TP', preview: 'Rizky: deploy jam 4 ya', time: '11:47', unread: 5, online: false },
-    { slug: 'budi-santoso', name: 'Budi Santoso', initials: 'BS', preview: 'Invoice sudah saya kirim', time: '10:12', unread: 0, online: false },
-    { slug: 'ibu', name: 'Ibu', initials: 'IB', preview: 'Sudah makan?', time: '09:30', unread: 1, online: false },
-    { slug: 'grup-kelas', name: 'Grup Kelas', initials: 'GK', preview: 'Foto: IMG_20261128_2012.jpg', time: 'Kemarin', unread: 0, online: false },
-    { slug: 'rapat-bulanan', name: 'Rapat Bulanan', initials: 'RB', preview: 'Agenda menyusul', time: 'Kemarin', unread: 0, online: false },
-];
-
-const messages = [
-    { id: 1, from: 'them', text: 'Pagi! Jadi meeting jam 10 kan?', time: '09:58' },
-    { id: 2, from: 'me', text: 'Jadi. Aku sudah siapkan draftnya semalam.', time: '09:59' },
-    { id: 3, from: 'them', text: 'Mantap. Boleh kirim link-nya?', time: '10:01' },
-    { id: 4, from: 'me', text: 'Sudah kukirim di email ya, subject-nya "Draft Q4".', time: '10:02' },
-    { id: 5, from: 'them', text: 'Oke, nanti sore jadi kan?', time: '12:04' },
-] as const;
-
-const selectedAccount = computed(() => props.devices.find((device) => device.gowa_device_id === props.device) ?? null);
-const selectedChat = computed(() => chats.find((chat) => chat.slug === props.chat) ?? null);
 </script>
 
 <template>
@@ -165,8 +181,8 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
                         v-for="item in filtered"
                         :key="item.gowa_device_id"
                         :name="item.name"
-                        :phone="displayPhone(item)"
-                        :initials="initials(item.name)"
+                        :phone="formatter.phone(item.phone_number)"
+                        :initials="formatter.initials(item.name)"
                         :status="item.status"
                         :chats="item.chats_count"
                         :unread="item.unread_count"
@@ -219,25 +235,41 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
                     </div>
                 </div>
 
-                <Tabs default-value="all" class="flex-col">
+                <div v-if="!gatewayAvailable" class="border-b bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">Gateway tidak tersedia. Menampilkan data tersimpan.</div>
+
+                <Tabs :model-value="chatFilter" class="flex-col" @update:model-value="setChatFilter">
                     <div class="px-2 pt-2">
                         <TabsList class="grid w-full grid-cols-3">
-                            <TabsTrigger value="all" class="text-xs">Semua</TabsTrigger>
-                            <TabsTrigger value="unread" class="text-xs">Belum dibaca</TabsTrigger>
-                            <TabsTrigger value="groups" class="text-xs">Grup</TabsTrigger>
+                            <TabsTrigger v-for="option in chatFilterOptions" :key="option.value" :value="option.value" class="text-xs">
+                                {{ option.label }}
+                            </TabsTrigger>
                         </TabsList>
                     </div>
                 </Tabs>
 
                 <ScrollArea class="min-h-0 flex-1">
-                    <div class="flex flex-col gap-0.5 p-2">
+                    <div v-if="filteredChats.length" class="flex flex-col gap-0.5 p-2">
                         <ChatListItem
-                            v-for="chat in chats"
-                            :key="chat.slug"
-                            v-bind="chat"
-                            :href="`/app/whatsapp/${selectedAccount?.gowa_device_id}/${chat.slug}`"
-                            :active="chat.slug === selectedChat?.slug" />
+                            v-for="item in filteredChats"
+                            :key="item.id"
+                            :name="item.name"
+                            :initials="formatter.initials(item.name)"
+                            :preview="item.last_message_preview ?? 'Belum ada pesan tersimpan'"
+                            :time="formatter.chatTime(item.last_message_at)"
+                            :unread="item.unread_count"
+                            :href="chatHref(item)"
+                            :active="item.id === selectedChat?.id" />
                     </div>
+
+                    <Empty v-else class="border-0">
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <MessageSquareOff />
+                            </EmptyMedia>
+                            <EmptyTitle>Belum ada chat</EmptyTitle>
+                            <EmptyDescription>Chat muncul setelah perangkat tersinkron dengan WhatsApp.</EmptyDescription>
+                        </EmptyHeader>
+                    </Empty>
                 </ScrollArea>
             </aside>
 
@@ -245,13 +277,12 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
                 <div class="flex h-14 shrink-0 items-center gap-3 border-b px-4">
                     <div class="relative shrink-0">
                         <Avatar class="size-9">
-                            <AvatarFallback class="text-xs font-medium">{{ selectedChat.initials }}</AvatarFallback>
+                            <AvatarFallback class="text-xs font-medium">{{ formatter.initials(selectedChat.name) }}</AvatarFallback>
                         </Avatar>
-                        <span v-if="selectedChat.online" class="absolute right-0 bottom-0 size-2.5 rounded-full bg-primary ring-2 ring-background" />
                     </div>
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-sm font-medium">{{ selectedChat.name }}</p>
-                        <p class="text-xs text-muted-foreground">{{ selectedChat.online ? 'online' : 'terakhir dilihat baru saja' }}</p>
+                        <p class="text-xs text-muted-foreground">{{ formatter.chatSubtitle(selectedChat.jid, selectedChat.is_group) }}</p>
                     </div>
                     <div class="flex shrink-0 items-center gap-0.5">
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Panggilan suara">
@@ -269,36 +300,37 @@ const selectedChat = computed(() => chats.find((chat) => chat.slug === props.cha
                     </div>
                 </div>
 
-                <ScrollArea class="min-h-0 flex-1">
+                <div ref="messageViewport" class="min-h-0 flex-1 overflow-y-auto">
                     <div class="flex flex-col gap-2 p-4">
-                        <span class="mx-auto rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">Hari ini</span>
-                        <div v-for="message in messages" :key="message.id" :class="message.from === 'me' ? 'items-end' : 'items-start'" class="flex flex-col">
-                            <div
-                                :class="message.from === 'me' ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground'"
-                                class="max-w-[75%] rounded-2xl px-3 py-2">
-                                <p class="text-sm">{{ message.text }}</p>
-                                <span :class="message.from === 'me' ? 'text-primary-foreground/70' : 'text-muted-foreground'" class="mt-1 flex items-center justify-end gap-1 text-[10px]">
-                                    {{ message.time }}
-                                    <CheckCheck v-if="message.from === 'me'" class="size-3" />
+                        <p v-if="props.messages.length === 0" class="py-12 text-center text-xs text-muted-foreground">Belum ada pesan tersimpan untuk percakapan ini.</p>
+                        <div v-for="message in props.messages" :key="message.id" :class="message.is_outgoing ? 'items-end' : 'items-start'" class="flex flex-col">
+                            <div :class="message.is_outgoing ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground'" class="max-w-[75%] rounded-2xl px-3 py-2">
+                                <p class="text-sm whitespace-pre-line">{{ message.body ?? `[${message.type}]` }}</p>
+                                <span :class="message.is_outgoing ? 'text-primary-foreground/70' : 'text-muted-foreground'" class="mt-1 flex items-center justify-end gap-1 text-[10px]">
+                                    {{ formatter.messageTime(message.sent_at) }}
+                                    <CheckCheck v-if="message.is_outgoing" class="size-3" />
                                 </span>
                             </div>
+                            <span v-if="message.status === 'failed'" class="mt-0.5 text-[10px] text-destructive">Gagal terkirim</span>
                         </div>
                     </div>
-                </ScrollArea>
+                </div>
 
                 <div class="shrink-0 border-t">
-                    <div class="flex items-center gap-2 px-3 py-2">
+                    <p v-if="selectedAccount?.status !== 'connected'" class="px-3 pt-2 text-[11px] text-muted-foreground">Perangkat belum terhubung. Tautkan dulu sebelum mengirim pesan.</p>
+                    <p v-if="sendError" class="px-3 pt-2 text-[11px] text-destructive">{{ sendError }}</p>
+                    <form class="flex items-center gap-2 px-3 py-2" @submit.prevent="sendMessage">
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Lampirkan file">
                             <Paperclip />
                         </Button>
-                        <Input class="h-9" placeholder="Ketik pesan" />
+                        <Input v-model="draft" class="h-9" placeholder="Ketik pesan" :disabled="selectedAccount?.status !== 'connected'" />
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Emoji">
                             <Smile />
                         </Button>
-                        <Button size="icon-sm" type="button" aria-label="Kirim pesan">
+                        <Button size="icon-sm" type="submit" aria-label="Kirim pesan" :disabled="!canSend">
                             <Send />
                         </Button>
-                    </div>
+                    </form>
                 </div>
             </section>
 

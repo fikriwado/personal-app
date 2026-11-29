@@ -5,7 +5,10 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\WhatsApp\DeviceController;
+use App\Http\Controllers\WhatsApp\MessageController;
+use App\Http\Controllers\WhatsApp\WebhookController;
 use App\Http\Controllers\WhatsApp\WhatsAppController;
+use App\Http\Middleware\VerifyGowaSignature;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LoginController::class, 'create'])->name('home');
@@ -30,8 +33,14 @@ Route::get('/app/whatsapp/devices/{device}/status', [DeviceController::class, 's
 
 Route::post('/app/whatsapp/devices/{device}/logout', [DeviceController::class, 'logout'])->name('app.whatsapp.devices.logout');
 
+Route::post('/app/whatsapp/{device}/{chat}/messages', [MessageController::class, 'store'])->name('app.whatsapp.messages.store');
+
 Route::get('/app/whatsapp', [WhatsAppController::class, 'index'])->name('app.whatsapp');
 
 Route::get('/app/whatsapp/{device}', [WhatsAppController::class, 'device'])->name('app.whatsapp.device');
 
 Route::get('/app/whatsapp/{device}/{chat}', [WhatsAppController::class, 'chat'])->name('app.whatsapp.chat');
+
+Route::post('/webhooks/gowa', WebhookController::class)
+    ->middleware(VerifyGowaSignature::class)
+    ->name('webhooks.gowa');

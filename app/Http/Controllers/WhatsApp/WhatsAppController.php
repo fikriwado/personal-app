@@ -3,14 +3,22 @@
 namespace App\Http\Controllers\WhatsApp;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\WhatsApp\ChatResource;
 use App\Http\Resources\WhatsApp\DeviceResource;
+use App\Http\Resources\WhatsApp\MessageResource;
+use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\DeviceService;
+use App\Services\WhatsApp\MessageService;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class WhatsAppController extends Controller
 {
-    public function __construct(private readonly DeviceService $devices) {}
+    public function __construct(
+        private readonly DeviceService $devices,
+        private readonly ChatService $chats,
+        private readonly MessageService $messages,
+    ) {}
 
     public function index(): Response
     {
@@ -29,10 +37,36 @@ class WhatsAppController extends Controller
 
     private function render(?string $device, ?string $chat): Response
     {
+        $devices = $this->devices->devicesForIndex();
+        $activeDevice = $device === null ? null : $devices->firstWhere('gowa_device_id', $device);
+
+        $chats = collect();
+        $messages = collect();
+        $activeChat = null;
+        $gatewayAvailable = true;
+
+        if ($activeDevice !== null) {
+            $chatSync = $this->chats->chatsForDevice($activeDevice);
+            $chats = $chatSync['chats'];
+            $gatewayAvailable = $chatSync['gateway_available'];
+
+            if ($chat !== null) {
+                $activeChat = $this->chats->resolveChat($activeDevice->gowa_device_id, $chat);
+                $messageSync = $this->messages->messagesForChat($activeChat);
+                $messages = $messageSync['messages'];
+                $gatewayAvailable = $gatewayAvailable && $messageSync['gateway_available'];
+            }
+        }
+
         return Inertia::render('WhatsApp/Index', [
             'device' => $device,
             'chat' => $chat,
-            'devices' => DeviceResource::collection($this->devices->devicesForIndex())->resolve(),
+            'devices' => DeviceResource::collection($devices)->resolve(),
+            'activeDevice' => $activeDevice === null ? null : (new DeviceResource($activeDevice))->resolve(),
+            'chats' => ChatResource::collection($chats)->resolve(),
+            'activeChat' => $activeChat === null ? null : (new ChatResource($activeChat))->resolve(),
+            'messages' => MessageResource::collection($messages)->resolve(),
+            'gatewayAvailable' => $gatewayAvailable,
         ]);
     }
 }

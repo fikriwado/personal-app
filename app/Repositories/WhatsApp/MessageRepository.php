@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Repositories\WhatsApp;
+
+use App\Enums\WhatsAppMessageDirection;
+use App\Enums\WhatsAppMessageStatus;
+use App\Models\WhatsAppChat;
+use App\Models\WhatsAppDevice;
+use App\Models\WhatsAppMessage;
+use App\Repositories\WhatsApp\Concerns\ParsesGowaTimestamps;
+use Illuminate\Database\Eloquent\Collection;
+
+class MessageRepository
+{
+    use ParsesGowaTimestamps;
+
+    /**
+     * @return Collection<int, WhatsAppMessage>
+     */
+    public function forChat(WhatsAppChat $chat): Collection
+    {
+        return WhatsAppMessage::query()
+            ->where('whatsapp_chat_id', $chat->id)
+            ->orderBy('sent_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    public function upsertFromGowa(WhatsAppChat $chat, array $rows): void
+    {
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! isset($row['id'])) {
+                continue;
+            }
+
+            $gowaMessageId = (string) $row['id'];
+
+            if ($gowaMessageId === '') {
+                continue;
+            }
+
+            $isFromMe = filter_var($row['is_from_me'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $sentAt = $this->parseTimestamp($row['timestamp'] ?? null) ?? now();
+            $type = (string) ($row['media_type'] ?? 'text');
+            $body = isset($row['content']) && $row['content'] !== '' ? (string) $row['content'] : null;
+
+            $message = WhatsAppMessage::query()
+                ->where('whatsapp_chat_id', $chat->id)
+                ->where('gowa_message_id', $gowaMessageId)
+                ->first();
+
+            if ($message === null) {
+                WhatsAppMessage::query()->create([
+                    'whatsapp_chat_id' => $chat->id,
+                    'gowa_message_id' => $gowaMessageId,
+                    'direction' => $isFromMe ? WhatsAppMessageDirection::Outgoing : WhatsAppMessageDirection::Incoming,
+                    'type' => $type !== '' ? $type : 'text',
+                    'body' => $body,
+                    'status' => $isFromMe ? WhatsAppMessageStatus::Sent : WhatsAppMessageStatus::Delivered,
+                    'sent_at' => $sentAt,
+                ]);
+
+                continue;
+            }
+
+            $message->update([
+                'type' => $type !== '' ? $type : 'text',
+                'body' => $body,
+                'sent_at' => $sentAt,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function create(WhatsAppChat $chat, array $attributes): WhatsAppMessage
+    {
+        return $chat->messages()->create($attributes);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function update(WhatsAppMessage $message, array $attributes): WhatsAppMessage
+    {
+        $message->update($attributes);
+
+        return $message->refresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function storeFromWebhook(WhatsAppChat $chat, string $gowaMessageId, array $attributes): bool
+    {
+        $message = WhatsAppMessage::query()
+            ->where('whatsapp_chat_id', $chat->id)
+            ->where('gowa_message_id', $gowaMessageId)
+            ->first();
+
+        if ($message !== null) {
+            $message->update($attributes);
+
+            return false;
+        }
+
+        $chat->messages()->create([
+            'gowa_message_id' => $gowaMessageId,
+            ...$attributes,
+        ]);
+
+        return true;
+    }
+
+    /**
+     * @param  array<int, string>  $ids
+     */
+    public function updateStatusByGowaIdsForDevice(WhatsAppDevice $device, array $ids, WhatsAppMessageStatus $status): void
+    {
+        WhatsAppMessage::query()
+            ->whereIn('gowa_message_id', $ids)
+            ->whereHas('chat', fn ($query) => $query->where('whatsapp_device_id', $device->id))
+            ->update(['status' => $status->value]);
+    }
+}

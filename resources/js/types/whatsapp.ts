@@ -25,3 +25,31 @@ export type PairingQrPayload = {
 export type PairingCodePayload = {
     pair_code: string;
 };
+
+export type WhatsAppChat = {
+    id: number;
+    jid: string;
+    name: string;
+    is_group: boolean;
+    unread_count: number;
+    last_message_preview: string | null;
+    last_message_at: string | null;
+};
+
+export type WhatsAppMessageStatus =
+    | 'pending'
+    | 'sent'
+    | 'delivered'
+    | 'read'
+    | 'failed';
+
+export type WhatsAppMessage = {
+    id: number;
+    gowa_message_id: string | null;
+    direction: 'incoming' | 'outgoing';
+    type: string;
+    body: string | null;
+    status: WhatsAppMessageStatus;
+    sent_at: string;
+    is_outgoing: boolean;
+};

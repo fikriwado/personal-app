@@ -106,7 +106,7 @@ class GowaClient
 
     /**
      * @param  array<string, mixed>  $query
-     * @return array<int, array<string, mixed>>
+     * @return array<string, mixed>
      */
     public function chats(string $deviceId, array $query = []): array
     {
@@ -115,7 +115,7 @@ class GowaClient
 
     /**
      * @param  array<string, mixed>  $query
-     * @return array<int, array<string, mixed>>
+     * @return array<string, mixed>
      */
     public function messages(string $deviceId, string $chatJid, array $query = []): array
     {

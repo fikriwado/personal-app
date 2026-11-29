@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Services\WhatsApp;
+
+use App\Enums\WhatsAppMessageDirection;
+use App\Enums\WhatsAppMessageStatus;
+use App\Models\WhatsAppDevice;
+use App\Models\WhatsAppWebhookEvent;
+use App\Repositories\WhatsApp\ChatRepository;
+use App\Repositories\WhatsApp\DeviceRepository;
+use App\Repositories\WhatsApp\MessageRepository;
+use App\Repositories\WhatsApp\WebhookEventRepository;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+class WebhookService
+{
+    public function __construct(
+        private readonly WebhookEventRepository $events,
+        private readonly DeviceRepository $devices,
+        private readonly ChatRepository $chats,
+        private readonly MessageRepository $messages,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{event: WhatsAppWebhookEvent, duplicate: bool}
+     */
+    public function record(array $payload): array
+    {
+        $event = (string) ($payload['event'] ?? '');
+        $deviceId = isset($payload['device_id']) ? (string) $payload['device_id'] : null;
+        $body = $payload['payload'] ?? [];
+        $dedupeKey = hash('sha256', implode('|', [
+            $deviceId ?? '',
+            $event,
+            (string) json_encode(is_array($body) ? $body : [], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        ]));
+
+        [$record, $created] = $this->events->record($dedupeKey, $deviceId, $event, $payload);
+
+        return ['event' => $record, 'duplicate' => ! $created];
+    }
+
+    public function process(WhatsAppWebhookEvent $event): void
+    {
+        if ($event->isProcessed()) {
+            return;
+        }
+
+        $device = $event->gowa_device_id === null
+            ? null
+            : $this->devices->findByGowaId($event->gowa_device_id);
+
+        if ($device !== null) {
+            if ($event->event === 'message') {
+                $this->processMessage($device, $event);
+            } elseif ($event->event === 'message.ack') {
+                $this->processAck($device, $event);
+            }
+        }
+
+        $this->events->markProcessed($event);
+    }
+
+    private function processMessage(WhatsAppDevice $device, WhatsAppWebhookEvent $event): void
+    {
+        $payload = $this->payload($event);
+        $chatJid = (string) ($payload['chat_id'] ?? '');
+        $gowaMessageId = (string) ($payload['id'] ?? '');
+
+        if ($chatJid === '' || $gowaMessageId === '') {
+            return;
+        }
+
+        $isFromMe = filter_var($payload['is_from_me'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $body = isset($payload['body']) && $payload['body'] !== '' ? (string) $payload['body'] : null;
+        $type = $this->messageType($payload);
+        $sentAt = $this->parseTimestamp($payload['timestamp'] ?? null) ?? now();
+        $isGroup = str_ends_with($chatJid, '@g.us');
+
+        $chat = $this->chats->findOrCreateForJid(
+            $device,
+            $chatJid,
+            $this->chatName($payload, $chatJid),
+            $isGroup,
+        );
+
+        $created = $this->messages->storeFromWebhook($chat, $gowaMessageId, [
+            'direction' => $isFromMe ? WhatsAppMessageDirection::Outgoing : WhatsAppMessageDirection::Incoming,
+            'type' => $type,
+            'body' => $body,
+            'status' => $isFromMe ? WhatsAppMessageStatus::Sent : WhatsAppMessageStatus::Delivered,
+            'sent_at' => $sentAt,
+        ]);
+
+        if (! $created) {
+            return;
+        }
+
+        if (! $isFromMe) {
+            $this->chats->incrementUnread($chat);
+        }
+
+        $this->chats->updatePreview($chat, Str::limit($body ?? '['.$type.']', 120), $sentAt);
+    }
+
+    private function processAck(WhatsAppDevice $device, WhatsAppWebhookEvent $event): void
+    {
+        $payload = $this->payload($event);
+        $ids = $payload['ids'] ?? [];
+
+        if (is_string($ids)) {
+            $ids = [$ids];
+        }
+
+        if (! is_array($ids) || $ids === []) {
+            return;
+        }
+
+        $status = match (mb_strtolower((string) ($payload['receipt_type'] ?? ''))) {
+            'read', 'played' => WhatsAppMessageStatus::Read,
+            'delivered' => WhatsAppMessageStatus::Delivered,
+            'sent', 'server_ack' => WhatsAppMessageStatus::Sent,
+            default => null,
+        };
+
+        if ($status === null) {
+            return;
+        }
+
+        $this->messages->updateStatusByGowaIdsForDevice(
+            $device,
+            array_values(array_map('strval', $ids)),
+            $status,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payload(WhatsAppWebhookEvent $event): array
+    {
+        $payload = $event->payload['payload'] ?? [];
+
+        return is_array($payload) ? $payload : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function chatName(array $payload, string $chatJid): string
+    {
+        $name = trim((string) ($payload['from_name'] ?? ''));
+
+        if ($name !== '') {
+            return $name;
+        }
+
+        return Str::before($chatJid, '@');
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function messageType(array $payload): string
+    {
+        foreach (['image', 'video', 'audio', 'document', 'sticker'] as $type) {
+            if (array_key_exists($type, $payload)) {
+                return $type;
+            }
+        }
+
+        return 'text';
+    }
+
+    private function parseTimestamp(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+}

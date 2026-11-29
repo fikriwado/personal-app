@@ -349,13 +349,13 @@ nyata ke GOWA.
     - [x] `PairDeviceDialog` fungsional (QR + kode).
     - [x] Polling status + countdown expiry.
 4. **Chat & pesan**
-    - [ ] Sinkronisasi daftar chat saat halaman dibuka.
-    - [ ] Halaman detail chat memuat pesan dari DB/GOWA.
-    - [ ] Kirim pesan teks.
+    - [x] Sinkronisasi daftar chat saat halaman dibuka.
+    - [x] Halaman detail chat memuat pesan dari DB/GOWA.
+    - [x] Kirim pesan teks.
 5. **Webhook**
-    - [ ] Route + CSRF exception + middleware signature.
-    - [ ] `ProcessWebhookEvent` job + idempotensi.
-    - [ ] Update preview chat dan unread count.
+    - [x] Route + CSRF exception + middleware signature.
+    - [x] `ProcessWebhookEvent` job + idempotensi.
+    - [x] Update preview chat dan unread count.
 6. **Penyelesaian**
     - [ ] Loading/empty/error state di semua halaman.
     - [ ] Hapus seluruh data dummy dan flag `GOWA_ENABLED`.

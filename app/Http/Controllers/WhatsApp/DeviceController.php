@@ -3,21 +3,21 @@
 namespace App\Http\Controllers\WhatsApp;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\WhatsApp\Concerns\MapsGowaErrors;
 use App\Http\Requests\WhatsApp\PairDeviceRequest;
 use App\Http\Requests\WhatsApp\StoreDeviceRequest;
 use App\Http\Resources\WhatsApp\DeviceResource;
 use App\Models\WhatsAppDevice;
 use App\Services\WhatsApp\DeviceService;
-use App\Services\WhatsApp\Exceptions\GowaAlreadyLoggedInException;
-use App\Services\WhatsApp\Exceptions\GowaAuthenticationException;
 use App\Services\WhatsApp\Exceptions\GowaException;
-use App\Services\WhatsApp\Exceptions\GowaUnavailableException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
 class DeviceController extends Controller
 {
+    use MapsGowaErrors;
+
     public function __construct(private readonly DeviceService $service) {}
 
     public function index(): AnonymousResourceCollection
@@ -95,17 +95,5 @@ class DeviceController extends Controller
         return response()->json([
             'device' => new DeviceResource($device),
         ]);
-    }
-
-    private function gowaError(GowaException $exception): JsonResponse
-    {
-        $status = match (true) {
-            $exception instanceof GowaUnavailableException => 503,
-            $exception instanceof GowaAuthenticationException => 502,
-            $exception instanceof GowaAlreadyLoggedInException => 409,
-            default => 422,
-        };
-
-        return response()->json(['message' => $exception->getMessage()], $status);
     }
 }

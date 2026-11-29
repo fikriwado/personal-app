@@ -187,3 +187,54 @@ test('rejects an upload larger than the limit', function () {
     Http::assertNothingSent();
     expect(WhatsAppMessage::count())->toBe(0);
 });
+
+test('sends multiple attachments as separate messages', function () {
+    $chat = messageChat();
+
+    Http::fake([
+        'http://gowa.test/send/file' => Http::sequence()
+            ->push(['code' => 'SUCCESS', 'results' => ['message_id' => 'GOWA-MULTI-1', 'status' => 'file success']])
+            ->push(['code' => 'SUCCESS', 'results' => ['message_id' => 'GOWA-MULTI-2', 'status' => 'file success']]),
+    ]);
+
+    $uri = route('app.whatsapp.messages.store', [
+        'device' => $chat->device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]);
+
+    $this->postJson($uri, [
+        'body' => 'Dokumen batch',
+        'file' => UploadedFile::fake()->create('satu.pdf', 64, 'application/pdf'),
+    ])->assertCreated();
+
+    $this->postJson($uri, [
+        'file' => UploadedFile::fake()->create('dua.pdf', 64, 'application/pdf'),
+    ])->assertCreated();
+
+    expect(WhatsAppMessage::count())->toBe(2)
+        ->and(WhatsAppMessage::where('body', 'Dokumen batch')->count())->toBe(1)
+        ->and($chat->refresh()->last_message_preview)->toBe('dua.pdf');
+});
+
+test('explains when php rejected the upload as too large', function () {
+    $chat = messageChat();
+
+    Http::fake();
+
+    $path = (string) tempnam(sys_get_temp_dir(), 'wa-upload-');
+    file_put_contents($path, 'x');
+
+    $rejected = new UploadedFile($path, 'besar.jpg', 'image/jpeg', UPLOAD_ERR_INI_SIZE, true);
+
+    $this->postJson(route('app.whatsapp.messages.store', [
+        'device' => $chat->device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]), ['file' => $rejected])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.file.0', 'Lampiran gagal diunggah. Ukurannya mungkin melebihi batas server.');
+
+    @unlink($path);
+
+    Http::assertNothingSent();
+    expect(WhatsAppMessage::count())->toBe(0);
+});

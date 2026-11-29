@@ -101,7 +101,9 @@ export function useChatMessages(options: ChatMessageOptions = {}) {
             message.status = 'failed';
             error.value =
                 exception instanceof HttpError
-                    ? exception.firstError()
+                    ? exception.firstError(
+                          file === undefined ? undefined : 'file',
+                      )
                     : 'Gagal mengirim pesan.';
 
             setTimeout(() => removePending(message), 5000);

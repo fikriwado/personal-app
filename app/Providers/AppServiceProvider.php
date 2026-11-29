@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\WhatsApp\GowaClient;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -29,6 +30,23 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureDevServer();
+    }
+
+    /**
+     * Raise the PHP upload limits for the local dev server so screenshots and
+     * documents above PHP's 2 MB default can be sent from the chat.
+     */
+    protected function configureDevServer(): void
+    {
+        if (! $this->app->runningInConsole()) {
+            return;
+        }
+
+        DevCommands::register(
+            'php -d upload_max_filesize=16M -d post_max_size=24M artisan serve',
+            'server',
+        );
     }
 
     /**

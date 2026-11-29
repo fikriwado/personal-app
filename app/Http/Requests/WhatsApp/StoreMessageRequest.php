@@ -37,6 +37,7 @@ class StoreMessageRequest extends FormRequest
             'body.required_without' => 'Pesan atau lampiran tidak boleh kosong.',
             'body.max' => 'Pesan maksimal 4096 karakter.',
             'file.max' => 'Ukuran lampiran maksimal 16 MB.',
+            'file.uploaded' => 'Lampiran gagal diunggah. Ukurannya mungkin melebihi batas server.',
             'file.required_without' => 'Pesan atau lampiran tidak boleh kosong.',
         ];
     }

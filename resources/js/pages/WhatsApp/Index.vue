@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { FileText, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { FileText, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video, X } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -13,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import MessageStatus from '@/components/whatsapp/MessageStatus.vue';
@@ -80,11 +81,153 @@ const pairingDevice = ref<WhatsAppDevice | null>(null);
 const pendingDelete = ref<WhatsAppDevice | null>(null);
 
 const draft = ref('');
+const emojiOpen = ref(false);
+const composerEmojis = [
+    '😀',
+    '😁',
+    '😂',
+    '🤣',
+    '😊',
+    '🙂',
+    '😉',
+    '😍',
+    '😘',
+    '😎',
+    '🤔',
+    '😅',
+    '😭',
+    '😢',
+    '😡',
+    '🙏',
+    '👍',
+    '👎',
+    '👌',
+    '✌️',
+    '🤝',
+    '💪',
+    '👏',
+    '🙌',
+    '❤️',
+    '🧡',
+    '💛',
+    '💚',
+    '💙',
+    '💜',
+    '🔥',
+    '✨',
+    '🎉',
+    '🎊',
+    '💯',
+    '✅',
+    '❌',
+    '⏰',
+    '📌',
+    '💡',
+];
 const failedMedia = ref(new Set<number>());
 const lightboxOpen = ref(false);
 const lightboxSrc = ref<string | undefined>(undefined);
 const messageViewport = ref<HTMLElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
+
+type QueuedAttachment = {
+    id: number;
+    file: File;
+    previewUrl?: string;
+};
+
+const attachmentOpen = ref(false);
+const attachmentFiles = ref<QueuedAttachment[]>([]);
+const attachmentCaption = ref('');
+const attachmentSending = ref(false);
+const activeAttachmentId = ref<number | null>(null);
+let nextAttachmentId = -1;
+
+const activeAttachment = computed<QueuedAttachment | null>(() => {
+    return attachmentFiles.value.find((item) => item.id === activeAttachmentId.value) ?? attachmentFiles.value[0] ?? null;
+});
+
+function revokeAttachmentPreviews(items: QueuedAttachment[]): void {
+    for (const item of items) {
+        if (item.previewUrl) {
+            URL.revokeObjectURL(item.previewUrl);
+        }
+    }
+}
+
+function queueAttachments(files: File[]): void {
+    if (files.length === 0) {
+        return;
+    }
+
+    for (const file of files) {
+        attachmentFiles.value.push({
+            id: nextAttachmentId,
+            file,
+            previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+        });
+        nextAttachmentId -= 1;
+    }
+
+    activeAttachmentId.value = attachmentFiles.value[attachmentFiles.value.length - 1]?.id ?? null;
+
+    attachmentOpen.value = true;
+}
+
+function removeAttachment(id: number): void {
+    const index = attachmentFiles.value.findIndex((item) => item.id === id);
+
+    if (index === -1) {
+        return;
+    }
+
+    revokeAttachmentPreviews([attachmentFiles.value[index]]);
+    attachmentFiles.value.splice(index, 1);
+
+    if (attachmentFiles.value.length === 0) {
+        closeAttachmentDialog(false);
+
+        return;
+    }
+
+    if (activeAttachmentId.value === id) {
+        activeAttachmentId.value = attachmentFiles.value[Math.min(index, attachmentFiles.value.length - 1)]?.id ?? null;
+    }
+}
+
+function closeAttachmentDialog(open: boolean): void {
+    if (open || attachmentSending.value) {
+        return;
+    }
+
+    attachmentOpen.value = false;
+    activeAttachmentId.value = null;
+    revokeAttachmentPreviews(attachmentFiles.value);
+    attachmentFiles.value = [];
+    attachmentCaption.value = '';
+}
+
+async function sendQueuedAttachments(): Promise<void> {
+    const account = selectedAccount.value;
+    const chat = selectedChat.value;
+
+    if (account === null || chat === null || attachmentFiles.value.length === 0) {
+        return;
+    }
+
+    const items = [...attachmentFiles.value];
+    const caption = attachmentCaption.value.trim();
+    attachmentSending.value = true;
+
+    try {
+        for (const [index, item] of items.entries()) {
+            await send(account.gowa_device_id, chat.jid, index === 0 ? caption : '', item.file);
+        }
+    } finally {
+        attachmentSending.value = false;
+        closeAttachmentDialog(false);
+    }
+}
 
 function reloadChat(): Promise<void> {
     return new Promise((resolve) => {
@@ -105,6 +248,32 @@ const selectedChat = computed(() => props.activeChat);
 const activeChatAvatar = computed(() => (selectedChat.value === null ? undefined : chatAvatar.url(selectedAccount.value?.gowa_device_id, selectedChat.value.jid)));
 const isConnected = computed(() => selectedAccount.value?.status === 'connected');
 const canSend = computed(() => isConnected.value && draft.value.trim() !== '');
+
+function insertEmoji(emoji: string): void {
+    draft.value += emoji;
+}
+
+function hasOpenOverlay(): boolean {
+    return attachmentOpen.value || lightboxOpen.value || pairingOpen.value || pendingDelete.value !== null || emojiOpen.value;
+}
+
+function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || hasOpenOverlay()) {
+        return;
+    }
+
+    const account = selectedAccount.value;
+
+    if (selectedChat.value === null || account === null) {
+        return;
+    }
+
+    event.preventDefault();
+    router.visit(`/app/whatsapp/${account.gowa_device_id}`);
+}
+
+onMounted(() => window.addEventListener('keydown', onWindowKeydown, true));
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown, true));
 
 function openPairing(device: WhatsAppDevice | null): void {
     pairingDevice.value = device;
@@ -179,19 +348,6 @@ async function sendMessage(): Promise<void> {
 
     draft.value = '';
     await send(account.gowa_device_id, chat.jid, body);
-}
-
-async function sendAttachment(file: File): Promise<void> {
-    const account = selectedAccount.value;
-    const chat = selectedChat.value;
-
-    if (account === null || chat === null) {
-        return;
-    }
-
-    const caption = draft.value;
-    draft.value = '';
-    await send(account.gowa_device_id, chat.jid, caption, file);
 }
 
 type ChatSyncPayload = {
@@ -287,23 +443,21 @@ function pickFile(): void {
 
 function onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
 
-    if (file) {
-        void sendAttachment(file);
-    }
+    queueAttachments(files);
 }
 
 function onPaste(event: ClipboardEvent): void {
-    const file = Array.from(event.clipboardData?.files ?? [])[0];
+    const files = Array.from(event.clipboardData?.files ?? []);
 
-    if (!file) {
+    if (files.length === 0) {
         return;
     }
 
     event.preventDefault();
-    void sendAttachment(file);
+    queueAttachments(files);
 }
 </script>
 
@@ -560,14 +714,31 @@ function onPaste(event: ClipboardEvent): void {
                     <p v-if="selectedAccount?.status !== 'connected'" class="px-3 pt-2 text-[11px] text-muted-foreground">Perangkat belum terhubung. Tautkan dulu sebelum mengirim pesan.</p>
                     <p v-if="sendError" class="px-3 pt-2 text-[11px] text-destructive">{{ sendError }}</p>
                     <form class="flex items-center gap-2 px-3 py-2" @submit.prevent="sendMessage" @paste="onPaste">
-                        <input ref="fileInput" type="file" class="hidden" @change="onFileSelected" />
+                        <input ref="fileInput" type="file" multiple class="hidden" @change="onFileSelected" />
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Lampirkan file" :disabled="!isConnected" @click="pickFile">
                             <Paperclip />
                         </Button>
                         <Input v-model="draft" class="h-9" placeholder="Ketik pesan atau tempel file" :disabled="!isConnected" />
-                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Emoji">
-                            <Smile />
-                        </Button>
+                        <DropdownMenu v-model:open="emojiOpen">
+                            <DropdownMenuTrigger as-child>
+                                <Button variant="ghost" size="icon-sm" type="button" aria-label="Emoji" :disabled="!isConnected">
+                                    <Smile />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" class="w-64 p-2">
+                                <div class="grid grid-cols-8 gap-1">
+                                    <button
+                                        v-for="emoji in composerEmojis"
+                                        :key="emoji"
+                                        type="button"
+                                        class="rounded-md p-1 text-lg leading-none transition-colors hover:bg-muted"
+                                        :aria-label="`Sisipkan ${emoji}`"
+                                        @click="insertEmoji(emoji)">
+                                        {{ emoji }}
+                                    </button>
+                                </div>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <Button size="icon-sm" type="submit" aria-label="Kirim pesan" :disabled="!canSend">
                             <Send />
                         </Button>
@@ -585,6 +756,66 @@ function onPaste(event: ClipboardEvent): void {
                 </EmptyHeader>
             </Empty>
         </div>
+
+        <Dialog :open="attachmentOpen" @update:open="closeAttachmentDialog">
+            <DialogContent class="sm:max-w-2xl" @paste="onPaste">
+                <DialogHeader>
+                    <DialogTitle>Kirim lampiran</DialogTitle>
+                    <DialogDescription>Tempel atau tambah file lewat tombol +. Teks dikirim sebagai caption file pertama.</DialogDescription>
+                </DialogHeader>
+
+                <div v-if="activeAttachment" class="relative flex min-h-[36vh] items-center justify-center rounded-xl bg-muted/50 p-3">
+                    <img v-if="activeAttachment.previewUrl" :src="activeAttachment.previewUrl" alt="" class="max-h-[45vh] max-w-full rounded-lg object-contain" />
+                    <div v-else class="flex flex-col items-center gap-3 text-center">
+                        <FileText class="size-12 text-muted-foreground" />
+                        <div>
+                            <p class="max-w-xs truncate text-sm font-medium">{{ activeAttachment.file.name }}</p>
+                            <p class="text-xs text-muted-foreground">{{ formatter.fileSize(activeAttachment.file.size) }}</p>
+                        </div>
+                    </div>
+                    <Button
+                        variant="secondary"
+                        size="icon-sm"
+                        type="button"
+                        class="absolute top-2 right-2 rounded-full"
+                        :disabled="attachmentSending"
+                        aria-label="Hapus file ini"
+                        @click="removeAttachment(activeAttachment.id)">
+                        <X />
+                    </Button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                        v-for="item in attachmentFiles"
+                        :key="item.id"
+                        variant="ghost"
+                        type="button"
+                        class="size-14 overflow-hidden rounded-lg border border-border p-0"
+                        :class="item.id === activeAttachment?.id ? 'ring-2 ring-primary' : ''"
+                        @click="activeAttachmentId = item.id">
+                        <img v-if="item.previewUrl" :src="item.previewUrl" alt="" class="size-full object-cover" />
+                        <FileText v-else class="size-5 text-muted-foreground" />
+                    </Button>
+                    <Button variant="outline" type="button" class="size-14 shrink-0 rounded-lg" :disabled="attachmentSending" aria-label="Tambah file" @click="pickFile">
+                        <Plus />
+                    </Button>
+                </div>
+
+                <Textarea v-model="attachmentCaption" :disabled="attachmentSending" rows="2" placeholder="Tambah keterangan" />
+
+                <p v-if="sendError" class="text-[11px] text-destructive">{{ sendError }}</p>
+
+                <DialogFooter>
+                    <Button variant="outline" type="button" :disabled="attachmentSending" @click="closeAttachmentDialog(false)">Batal</Button>
+                    <Button type="button" class="gap-2" :disabled="attachmentSending || attachmentFiles.length === 0" @click="sendQueuedAttachments">
+                        <Loader2 v-if="attachmentSending" class="animate-spin" />
+                        <Send v-else />
+                        Kirim{{ attachmentFiles.length > 1 ? ` ${attachmentFiles.length} file` : '' }}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
 
         <Dialog v-model:open="lightboxOpen">
             <DialogContent class="flex w-auto max-w-none items-center justify-center bg-transparent p-0 shadow-none ring-0 sm:max-w-none">

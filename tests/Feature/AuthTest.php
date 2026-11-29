@@ -37,6 +37,8 @@ test('login requires an email and password', function () {
 });
 
 test('a user can register a new account', function () {
+    config(['app.registration_enabled' => true]);
+
     $this->post(route('register.store'), [
         'name' => 'Dewi Lestari',
         'email' => 'dewi@example.com',
@@ -54,6 +56,8 @@ test('a user can register a new account', function () {
 });
 
 test('register requires a unique email', function () {
+    config(['app.registration_enabled' => true]);
+
     User::factory()->create(['email' => 'dewi@example.com']);
 
     $this->post(route('register.store'), [
@@ -67,6 +71,8 @@ test('register requires a unique email', function () {
 });
 
 test('register requires a confirmed password', function () {
+    config(['app.registration_enabled' => true]);
+
     $this->post(route('register.store'), [
         'name' => 'Dewi Lestari',
         'email' => 'dewi@example.com',
@@ -84,5 +90,19 @@ test('a user can logout', function () {
         ->post(route('logout'))
         ->assertRedirect(route('home'));
 
+    $this->assertGuest();
+});
+
+test('registration is closed by default', function () {
+    $this->get(route('register'))->assertNotFound();
+
+    $this->post(route('register.store'), [
+        'name' => 'Orang Asing',
+        'email' => 'asing@example.com',
+        'password' => 'rahasia123',
+        'password_confirmation' => 'rahasia123',
+    ])->assertNotFound();
+
+    expect(User::query()->count())->toBe(0);
     $this->assertGuest();
 });

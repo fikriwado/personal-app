@@ -18,6 +18,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarRail,
+    useSidebar,
 } from '@/components/ui/sidebar';
 
 interface NavItem {
@@ -28,6 +29,7 @@ interface NavItem {
 }
 
 const page = usePage();
+const { state } = useSidebar();
 
 const items: NavItem[] = [
     { title: 'Today', url: '/app/dashboard', icon: Sun, badge: '5' },
@@ -46,7 +48,7 @@ const items: NavItem[] = [
                 <SidebarMenuItem>
                     <SidebarMenuButton as-child size="lg">
                         <Link href="/app/dashboard">
-                            <AppLogo />
+                            <AppLogo :show-text="state !== 'collapsed'" class="group-data-[collapsible=icon]:w-full group-data-[collapsible=icon]:justify-center" />
                         </Link>
                     </SidebarMenuButton>
                 </SidebarMenuItem>

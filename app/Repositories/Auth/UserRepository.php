@@ -13,4 +13,14 @@ class UserRepository
     {
         return User::query()->create($attributes);
     }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function update(User $user, array $attributes): User
+    {
+        $user->update($attributes);
+
+        return $user->refresh();
+    }
 }

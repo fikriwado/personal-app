@@ -1,9 +1,25 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
-import { PhArrowsLeftRight, PhCaretUpDown, PhChartLineUp, PhChartPieSlice, PhChatCircleDots, PhHouseLine, PhMagnifyingGlass, PhTagSimple, PhWallet } from '@phosphor-icons/vue';
+import { computed } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import {
+    PhArrowsLeftRight,
+    PhCaretUpDown,
+    PhChartLineUp,
+    PhChartPieSlice,
+    PhChatCircleDots,
+    PhHouseLine,
+    PhLockKey,
+    PhMagnifyingGlass,
+    PhSignOut,
+    PhTagSimple,
+    PhUserCircle,
+    PhWallet,
+} from '@phosphor-icons/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { password as passwordSettingsRoute, profile as profileSettingsRoute } from '@/routes/settings';
 import {
     Sidebar,
     SidebarContent,
@@ -34,6 +50,24 @@ interface NavGroup {
 }
 
 const page = usePage();
+const user = computed(() => page.props.auth.user);
+const initials = computed(() =>
+    user.value.name
+        .split(' ')
+        .filter(Boolean)
+        .map((part) => part.charAt(0))
+        .slice(0, 2)
+        .join('')
+        .toUpperCase(),
+);
+
+function visit(url: string): void {
+    router.visit(url);
+}
+
+function logout(): void {
+    router.post('/logout');
+}
 
 function isActive(url?: string): boolean {
     if (!url) {
@@ -55,7 +89,7 @@ const groups: NavGroup[] = [
     {
         label: 'Keuangan',
         items: [
-            { title: 'Transaksi', icon: PhArrowsLeftRight },
+            { title: 'Transaksi', url: '/app/transactions', icon: PhArrowsLeftRight },
             { title: 'Wallet', icon: PhWallet },
             { title: 'Kategori', icon: PhTagSimple },
             { title: 'Budget', icon: PhChartPieSlice },
@@ -106,16 +140,42 @@ const activeItemClass =
         <SidebarFooter>
             <SidebarMenu>
                 <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" tooltip="Harithya">
-                        <Avatar class="size-8 rounded-lg">
-                            <AvatarFallback class="rounded-lg">HW</AvatarFallback>
-                        </Avatar>
-                        <div class="grid flex-1 text-left text-sm leading-tight">
-                            <span class="truncate font-medium">Harithya</span>
-                            <span class="truncate text-xs text-muted-foreground">harithya77@gmail.com</span>
-                        </div>
-                        <PhCaretUpDown class="ml-auto group-data-[collapsible=icon]:hidden" weight="duotone" :size="16" />
-                    </SidebarMenuButton>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger as-child>
+                            <SidebarMenuButton size="lg" tooltip="Akun" class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
+                                <Avatar class="size-8 rounded-lg">
+                                    <AvatarFallback class="rounded-lg">{{ initials }}</AvatarFallback>
+                                </Avatar>
+                                <div class="grid flex-1 text-left text-sm leading-tight">
+                                    <span class="truncate font-medium">{{ user.name }}</span>
+                                    <span class="truncate text-xs text-muted-foreground">{{ user.email }}</span>
+                                </div>
+                                <PhCaretUpDown class="ml-auto group-data-[collapsible=icon]:hidden" weight="duotone" :size="16" />
+                            </SidebarMenuButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent side="top" align="start" class="w-56">
+                            <DropdownMenuLabel class="font-normal">
+                                <div class="flex flex-col">
+                                    <span class="truncate font-medium">{{ user.name }}</span>
+                                    <span class="truncate text-xs text-muted-foreground">{{ user.email }}</span>
+                                </div>
+                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem class="gap-2" @select="visit(profileSettingsRoute.url())">
+                                <PhUserCircle weight="duotone" :size="16" />
+                                Profil
+                            </DropdownMenuItem>
+                            <DropdownMenuItem class="gap-2" @select="visit(passwordSettingsRoute.url())">
+                                <PhLockKey weight="duotone" :size="16" />
+                                Kata Sandi
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" class="gap-2" @select="logout">
+                                <PhSignOut weight="duotone" :size="16" />
+                                Keluar
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </SidebarMenuItem>
             </SidebarMenu>
         </SidebarFooter>

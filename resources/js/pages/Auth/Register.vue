@@ -3,9 +3,9 @@ import { useForm } from '@inertiajs/vue3';
 import { store as register } from '@/actions/App/Http/Controllers/Auth/RegisterController';
 import AuthHeader from '@/components/AuthHeader.vue';
 import AuthSplitLayout from '@/components/AuthSplitLayout.vue';
-import GoogleButton from '@/components/GoogleButton.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
 const form = useForm({
@@ -20,19 +20,15 @@ function submit(): void {
         onFinish: () => form.reset('password', 'password_confirmation'),
     });
 }
-
-function handleComingSoon(): void {
-    alert('Coming soon');
-}
 </script>
 
 <template>
     <AuthSplitLayout>
         <form @submit.prevent="submit">
-            <FieldGroup>
-                <AuthHeader title="Create an account" description="Enter your details below to create your account" />
+            <FieldGroup class="gap-2">
+                <AuthHeader class="pb-2" title="Buat akun" description="Masukkan detail Anda di bawah untuk membuat akun" />
                 <Field>
-                    <FieldLabel for="name">Name</FieldLabel>
+                    <FieldLabel for="name">Nama</FieldLabel>
                     <Input id="name" v-model="form.name" type="text" placeholder="John Doe" autocomplete="name" :aria-invalid="!!form.errors.name" />
                     <FieldError :errors="[form.errors.name]" />
                 </Field>
@@ -42,26 +38,22 @@ function handleComingSoon(): void {
                     <FieldError :errors="[form.errors.email]" />
                 </Field>
                 <Field>
-                    <FieldLabel for="password">Password</FieldLabel>
-                    <Input id="password" v-model="form.password" type="password" autocomplete="new-password" :aria-invalid="!!form.errors.password" />
+                    <FieldLabel for="password">Kata sandi</FieldLabel>
+                    <PasswordInput id="password" v-model="form.password" autocomplete="new-password" :aria-invalid="!!form.errors.password" />
                     <FieldError :errors="[form.errors.password]" />
                 </Field>
                 <Field>
-                    <FieldLabel for="password-confirmation">Confirm password</FieldLabel>
-                    <Input id="password-confirmation" v-model="form.password_confirmation" type="password" autocomplete="new-password" />
+                    <FieldLabel for="password-confirmation">Konfirmasi kata sandi</FieldLabel>
+                    <PasswordInput id="password-confirmation" v-model="form.password_confirmation" autocomplete="new-password" />
                 </Field>
-                <Field>
-                    <Button type="submit" :disabled="form.processing">Create account</Button>
+                <Field class="pt-3">
+                    <Button type="submit" :disabled="form.processing">Buat akun</Button>
                 </Field>
-                <FieldSeparator class="*:data-[slot=field-separator-content]:bg-card">Or continue with</FieldSeparator>
-                <Field>
-                    <GoogleButton label="Sign up with Google" @click="handleComingSoon" />
-                </Field>
-                <FieldDescription class="text-center"> Already have an account? <a href="/">Login</a> </FieldDescription>
+                <FieldDescription class="pt-2 text-center"> Sudah punya akun? <a href="/">Masuk</a> </FieldDescription>
             </FieldGroup>
         </form>
         <template #footer>
-            <FieldDescription class="px-6 text-center"> By clicking continue, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>. </FieldDescription>
+            <FieldDescription class="px-6 text-center"> Dengan melanjutkan, Anda menyetujui <a href="#">Ketentuan Layanan</a> dan <a href="#">Kebijakan Privasi</a> kami. </FieldDescription>
         </template>
     </AuthSplitLayout>
 </template>

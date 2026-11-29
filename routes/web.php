@@ -4,6 +4,9 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Finance\TransactionController;
+use App\Http\Controllers\Settings\PasswordController;
+use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\WhatsApp\ChatAvatarController;
 use App\Http\Controllers\WhatsApp\ChatInfoController;
 use App\Http\Controllers\WhatsApp\ChatLabelController;
@@ -33,6 +36,16 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/app/dashboard', [DashboardController::class, 'index'])->name('app.dashboard');
+
+    Route::get('/app/transactions', [TransactionController::class, 'index'])->name('app.transactions');
+
+    Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile');
+
+    Route::patch('/settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');
+
+    Route::get('/settings/password', [PasswordController::class, 'edit'])->name('settings.password');
+
+    Route::put('/settings/password', [PasswordController::class, 'update'])->name('settings.password.update');
 
     Route::get('/app/whatsapp/devices', [DeviceController::class, 'index'])->name('app.whatsapp.devices.index');
 

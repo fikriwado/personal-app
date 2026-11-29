@@ -8,16 +8,16 @@ import { Input } from '@/components/ui/input';
 
 <template>
     <AuthSplitLayout>
-        <FieldGroup>
-            <AuthHeader title="Forgot password?" description="Enter your email to receive a reset link" />
+        <FieldGroup class="gap-2">
+            <AuthHeader title="Lupa kata sandi?" description="Masukkan email Anda untuk menerima tautan reset" />
             <Field>
                 <FieldLabel for="email">Email</FieldLabel>
                 <Input id="email" type="email" placeholder="m@example.com" autocomplete="email" />
             </Field>
             <Field>
-                <Button type="button">Send reset link</Button>
+                <Button type="button">Kirim tautan reset</Button>
             </Field>
-            <FieldDescription class="text-center"> Remember your password? <a href="/">Back to login</a> </FieldDescription>
+            <FieldDescription class="text-center"> Ingat kata sandi Anda? <a href="/">Kembali ke halaman masuk</a> </FieldDescription>
         </FieldGroup>
     </AuthSplitLayout>
 </template>

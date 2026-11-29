@@ -3,9 +3,9 @@ import { useForm } from '@inertiajs/vue3';
 import { store as login } from '@/actions/App/Http/Controllers/Auth/LoginController';
 import AuthHeader from '@/components/AuthHeader.vue';
 import AuthSplitLayout from '@/components/AuthSplitLayout.vue';
-import GoogleButton from '@/components/GoogleButton.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 
 const form = useForm({
@@ -20,15 +20,15 @@ function submit(): void {
 }
 
 function handleComingSoon(): void {
-    alert('Coming soon');
+    alert('Segera hadir');
 }
 </script>
 
 <template>
     <AuthSplitLayout>
         <form @submit.prevent="submit">
-            <FieldGroup>
-                <AuthHeader title="Welcome back" description="Login to your Acme Inc account" />
+            <FieldGroup class="gap-2">
+                <AuthHeader title="Selamat datang kembali" description="Masuk ke akun Anda" />
                 <Field>
                     <FieldLabel for="email">Email</FieldLabel>
                     <Input id="email" v-model="form.email" type="email" placeholder="m@example.com" autocomplete="email" :aria-invalid="!!form.errors.email" />
@@ -36,24 +36,20 @@ function handleComingSoon(): void {
                 </Field>
                 <Field>
                     <div class="flex items-center">
-                        <FieldLabel for="password">Password</FieldLabel>
-                        <a class="ml-auto text-sm underline-offset-2 hover:underline" href="/forgot-password" @click.prevent="handleComingSoon">Forgot your password?</a>
+                        <FieldLabel for="password">Kata sandi</FieldLabel>
+                        <a class="ml-auto text-sm underline-offset-2 hover:underline" href="/forgot-password" @click.prevent="handleComingSoon">Lupa kata sandi?</a>
                     </div>
-                    <Input id="password" v-model="form.password" type="password" autocomplete="current-password" :aria-invalid="!!form.errors.password" />
+                    <PasswordInput id="password" v-model="form.password" autocomplete="current-password" :aria-invalid="!!form.errors.password" />
                     <FieldError :errors="[form.errors.password]" />
                 </Field>
                 <Field>
-                    <Button type="submit" :disabled="form.processing">Login</Button>
+                    <Button type="submit" :disabled="form.processing">Masuk</Button>
                 </Field>
-                <FieldSeparator class="*:data-[slot=field-separator-content]:bg-card">Or continue with</FieldSeparator>
-                <Field>
-                    <GoogleButton @click="handleComingSoon" />
-                </Field>
-                <FieldDescription class="text-center"> Don't have an account? <a href="/register">Sign up</a> </FieldDescription>
+                <FieldDescription class="pt-2 text-center"> Belum punya akun? <a href="/register">Daftar</a> </FieldDescription>
             </FieldGroup>
         </form>
         <template #footer>
-            <FieldDescription class="px-6 text-center"> By clicking continue, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>. </FieldDescription>
+            <FieldDescription class="px-6 text-center"> Dengan melanjutkan, Anda menyetujui <a href="#">Ketentuan Layanan</a> dan <a href="#">Kebijakan Privasi</a> kami. </FieldDescription>
         </template>
     </AuthSplitLayout>
 </template>

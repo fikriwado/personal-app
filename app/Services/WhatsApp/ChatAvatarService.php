@@ -19,6 +19,10 @@ class ChatAvatarService
     /**
      * Cached avatar bytes for a chat, or null when there is nothing to show.
      *
+     * Avatar bytes are binary and are stored in the cache as base64 so any
+     * cache driver (including the database store with utf8mb4 columns) can
+     * persist them safely. The raw bytes are returned to the caller.
+     *
      * @return array{content: string, content_type: string}|null
      */
     public function forChat(WhatsAppDevice $device, string $chatJid): ?array
@@ -31,7 +35,14 @@ class ChatAvatarService
         $cached = Cache::get($key);
 
         if (is_array($cached)) {
-            return isset($cached['missing']) ? null : $cached;
+            if (isset($cached['missing'])) {
+                return null;
+            }
+
+            return [
+                'content' => base64_decode((string) ($cached['content'] ?? ''), true) ?: '',
+                'content_type' => (string) ($cached['content_type'] ?? 'image/jpeg'),
+            ];
         }
 
         try {
@@ -56,13 +67,17 @@ class ChatAvatarService
             return null;
         }
 
-        $avatar = [
-            'content' => $response->body(),
-            'content_type' => $response->header('Content-Type') ?: 'image/jpeg',
+        $content = $response->body();
+        $contentType = $response->header('Content-Type') ?: 'image/jpeg';
+
+        Cache::put($key, [
+            'content' => base64_encode($content),
+            'content_type' => $contentType,
+        ], now()->addHours(self::FOUND_TTL_HOURS));
+
+        return [
+            'content' => $content,
+            'content_type' => $contentType,
         ];
-
-        Cache::put($key, $avatar, now()->addHours(self::FOUND_TTL_HOURS));
-
-        return $avatar;
     }
 }

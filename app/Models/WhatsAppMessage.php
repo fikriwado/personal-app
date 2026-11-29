@@ -19,12 +19,14 @@ use Illuminate\Support\Carbon;
  * @property string $type
  * @property string|null $body
  * @property string|null $media_path
+ * @property string|null $media_filename
+ * @property int|null $media_size
  * @property WhatsAppMessageStatus $status
  * @property Carbon $sent_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['whatsapp_chat_id', 'gowa_message_id', 'direction', 'type', 'body', 'media_path', 'status', 'sent_at'])]
+#[Fillable(['whatsapp_chat_id', 'gowa_message_id', 'direction', 'type', 'body', 'media_path', 'media_filename', 'media_size', 'status', 'sent_at'])]
 class WhatsAppMessage extends Model
 {
     /** @use HasFactory<WhatsAppMessageFactory> */

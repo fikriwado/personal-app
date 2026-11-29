@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { cn } from 'cn';
 
@@ -11,17 +12,56 @@ const props = withDefaults(
         preview: string;
         time: string;
         href?: string;
+        avatar?: string;
         unread?: number;
         online?: boolean;
         active?: boolean;
     }>(),
     {
         href: undefined,
+        avatar: undefined,
         unread: 0,
         online: false,
         active: false,
     },
 );
+
+const avatarHost = ref<HTMLElement | null>(null);
+const avatarSrc = ref<string | undefined>(undefined);
+
+let observer: IntersectionObserver | null = null;
+
+function revealAvatar(): void {
+    const src = props.avatar;
+
+    if (!src) {
+        return;
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+        avatarSrc.value = src;
+
+        return;
+    }
+
+    observer = new IntersectionObserver(
+        (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                avatarSrc.value = src;
+                observer?.disconnect();
+            }
+        },
+        { rootMargin: '200px' },
+    );
+
+    if (avatarHost.value) {
+        observer.observe(avatarHost.value);
+    }
+}
+
+onMounted(revealAvatar);
+
+onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <template>
@@ -35,8 +75,9 @@ const props = withDefaults(
                 props.active && 'bg-muted',
             )
         ">
-        <div class="relative shrink-0">
+        <div ref="avatarHost" class="relative shrink-0">
             <Avatar class="size-10">
+                <AvatarImage v-if="avatarSrc" :src="avatarSrc" alt="" />
                 <AvatarFallback class="text-xs font-medium">{{ props.initials }}</AvatarFallback>
             </Avatar>
             <span v-if="props.online" class="absolute right-0 bottom-0 size-2.5 rounded-full bg-primary ring-2 ring-background" />

@@ -4,8 +4,10 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\WhatsApp\ChatAvatarController;
 use App\Http\Controllers\WhatsApp\DeviceController;
 use App\Http\Controllers\WhatsApp\MessageController;
+use App\Http\Controllers\WhatsApp\MessageMediaController;
 use App\Http\Controllers\WhatsApp\WebhookController;
 use App\Http\Controllers\WhatsApp\WhatsAppController;
 use App\Http\Middleware\VerifyGowaSignature;
@@ -32,6 +34,12 @@ Route::post('/app/whatsapp/devices/{device}/pair', [DeviceController::class, 'pa
 Route::get('/app/whatsapp/devices/{device}/status', [DeviceController::class, 'status'])->name('app.whatsapp.devices.status');
 
 Route::post('/app/whatsapp/devices/{device}/logout', [DeviceController::class, 'logout'])->name('app.whatsapp.devices.logout');
+
+Route::get('/app/whatsapp/{device}/avatar', ChatAvatarController::class)->name('app.whatsapp.avatar');
+
+Route::get('/app/whatsapp/{device}/{chat}/{message}/media', MessageMediaController::class)
+    ->whereNumber('message')
+    ->name('app.whatsapp.messages.media');
 
 Route::post('/app/whatsapp/{device}/{chat}/messages', [MessageController::class, 'store'])->name('app.whatsapp.messages.store');
 

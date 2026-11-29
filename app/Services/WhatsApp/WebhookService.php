@@ -76,6 +76,7 @@ class WebhookService
         $isFromMe = filter_var($payload['is_from_me'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $body = isset($payload['body']) && $payload['body'] !== '' ? (string) $payload['body'] : null;
         $type = $this->messageType($payload);
+        $mediaFilename = $this->mediaFilename($payload, $type);
         $sentAt = $this->parseTimestamp($payload['timestamp'] ?? null) ?? now();
         $isGroup = str_ends_with($chatJid, '@g.us');
 
@@ -90,6 +91,7 @@ class WebhookService
             'direction' => $isFromMe ? WhatsAppMessageDirection::Outgoing : WhatsAppMessageDirection::Incoming,
             'type' => $type,
             'body' => $body,
+            'media_filename' => $mediaFilename,
             'status' => $isFromMe ? WhatsAppMessageStatus::Sent : WhatsAppMessageStatus::Delivered,
             'sent_at' => $sentAt,
         ]);
@@ -172,6 +174,27 @@ class WebhookService
         }
 
         return 'text';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function mediaFilename(array $payload, string $type): ?string
+    {
+        $field = $payload[$type] ?? null;
+        $candidate = match (true) {
+            is_array($field) => $field['filename'] ?? $field['path'] ?? $field['url'] ?? null,
+            is_string($field) => $field,
+            default => null,
+        };
+
+        if (! is_string($candidate)) {
+            return null;
+        }
+
+        $filename = basename(trim($candidate));
+
+        return $filename !== '' ? $filename : null;
     }
 
     private function parseTimestamp(mixed $value): ?Carbon

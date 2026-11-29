@@ -49,6 +49,8 @@ export type WhatsAppMessage = {
     direction: 'incoming' | 'outgoing';
     type: string;
     body: string | null;
+    media_filename: string | null;
+    media_size: number | null;
     status: WhatsAppMessageStatus;
     sent_at: string;
     is_outgoing: boolean;

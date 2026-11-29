@@ -14,6 +14,8 @@ use Illuminate\Support\Carbon;
  * @property-read WhatsAppMessageDirection $direction
  * @property-read string $type
  * @property-read string|null $body
+ * @property-read string|null $media_filename
+ * @property-read int|null $media_size
  * @property-read WhatsAppMessageStatus $status
  * @property-read Carbon $sent_at
  */
@@ -32,6 +34,8 @@ class MessageResource extends JsonResource
             'direction' => $this->direction->value,
             'type' => $this->type,
             'body' => $this->body,
+            'media_filename' => $this->media_filename,
+            'media_size' => $this->media_size !== null ? (int) $this->media_size : null,
             'status' => $this->status->value,
             'sent_at' => $this->sent_at->toIso8601String(),
             'is_outgoing' => $this->direction->isOutgoing(),

@@ -27,6 +27,8 @@ class WhatsAppMessageFactory extends Factory
             'type' => 'text',
             'body' => fake()->sentence(),
             'media_path' => null,
+            'media_filename' => null,
+            'media_size' => null,
             'status' => WhatsAppMessageStatus::Delivered,
             'sent_at' => fake()->dateTimeBetween('-1 day'),
         ];
@@ -37,6 +39,26 @@ class WhatsAppMessageFactory extends Factory
         return $this->state(fn (): array => [
             'direction' => WhatsAppMessageDirection::Outgoing,
             'status' => WhatsAppMessageStatus::Sent,
+        ]);
+    }
+
+    public function image(string $filename = 'photo.jpg'): static
+    {
+        return $this->state(fn (): array => [
+            'type' => 'image',
+            'body' => null,
+            'media_filename' => $filename,
+            'media_size' => 1024,
+        ]);
+    }
+
+    public function document(string $filename = 'laporan.pdf'): static
+    {
+        return $this->state(fn (): array => [
+            'type' => 'document',
+            'body' => null,
+            'media_filename' => $filename,
+            'media_size' => 204800,
         ]);
     }
 

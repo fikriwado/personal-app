@@ -169,3 +169,21 @@ test('marks unknown device events as processed without creating chats', function
     expect(WhatsAppWebhookEvent::sole()->processed_at)->not->toBeNull()
         ->and(WhatsAppChat::count())->toBe(0);
 });
+
+test('stores media metadata from a document webhook', function () {
+    $device = WhatsAppDevice::factory()->create();
+
+    postSignedWebhook($this, messageWebhookPayload($device, [
+        'id' => 'WA-DOC-1',
+        'body' => '',
+        'document' => [
+            'filename' => 'invoice.pdf',
+            'url' => 'https://mmg.whatsapp.net/invoice.pdf',
+        ],
+    ]))->assertStatus(202);
+
+    $message = WhatsAppMessage::sole();
+
+    expect($message->type)->toBe('document')
+        ->and($message->media_filename)->toBe('invoice.pdf');
+});

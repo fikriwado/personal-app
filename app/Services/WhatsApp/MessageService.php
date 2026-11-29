@@ -90,4 +90,44 @@ class MessageService
 
         $this->chats->updatePreview($chat, $latest->body, $latest->sent_at);
     }
+
+    public function findMessage(WhatsAppChat $chat, int $messageId): ?WhatsAppMessage
+    {
+        return $this->messages->findForChat($chat, $messageId);
+    }
+
+    /**
+     * Download the media of a message through GOWA.
+     *
+     * @return array{content: string, content_type: string, filename: string, inline: bool}
+     */
+    public function media(WhatsAppMessage $message): array
+    {
+        $chat = $message->chat;
+        $device = $chat?->device;
+        $gowaMessageId = $message->gowa_message_id;
+
+        if ($chat === null || $device === null || $gowaMessageId === null || ! $device->isConnected()) {
+            throw new GowaRequestException('MEDIA_UNAVAILABLE', 'Media tidak tersedia untuk pesan ini.', 404);
+        }
+
+        $media = $this->client->downloadMedia($device->gowa_device_id, $chat->jid, $gowaMessageId);
+        $asset = $this->client->download($media['file_url']);
+
+        return [
+            'content' => $asset['content'],
+            'content_type' => $asset['content_type'],
+            'filename' => $this->safeFilename(
+                $media['filename'] ?? $message->media_filename ?? $media['media_type'] ?? 'media',
+            ),
+            'inline' => in_array($message->type, ['image', 'sticker', 'video', 'video_note', 'audio', 'ptt'], true),
+        ];
+    }
+
+    private function safeFilename(string $filename): string
+    {
+        $clean = str_replace(['"', "\r", "\n"], '', basename($filename));
+
+        return $clean !== '' ? $clean : 'media';
+    }
 }

@@ -136,6 +136,58 @@ class GowaClient
         ]));
     }
 
+    /**
+     * Resolve a contact or group avatar URL from GOWA.
+     *
+     * GOWA answers 404 (AVATAR_NOT_SET) or 403 (AVATAR_HIDDEN) when there is
+     * nothing to show, which is not an error for callers of this method.
+     */
+    public function avatarUrl(string $deviceId, string $chatJid): ?string
+    {
+        try {
+            $response = $this->request($deviceId)->get('/user/avatar', [
+                'phone' => $chatJid,
+                'is_preview' => true,
+            ]);
+        } catch (ConnectionException $exception) {
+            throw new GowaUnavailableException('GOWA tidak dapat dihubungi: '.$exception->getMessage(), previous: $exception);
+        }
+
+        if (in_array($response->status(), [403, 404], true)) {
+            return null;
+        }
+
+        $results = $this->send(fn (): Response => $response);
+        $url = $results['url'] ?? null;
+
+        return is_string($url) && trim($url) !== '' ? $url : null;
+    }
+
+    /**
+     * Ask GOWA to download (and cache) the media of a stored message.
+     *
+     * @return array{file_url: string, filename: string|null, media_type: string|null}
+     */
+    public function downloadMedia(string $deviceId, string $chatJid, string $messageId): array
+    {
+        $results = $this->send(fn (): Response => $this->request($deviceId)->get(
+            '/message/'.rawurlencode($messageId).'/download',
+            ['phone' => $chatJid],
+        ));
+
+        $fileUrl = $results['file_url'] ?? null;
+
+        if (! is_string($fileUrl) || trim($fileUrl) === '') {
+            throw new GowaRequestException('MEDIA_URL_MISSING', 'GOWA tidak mengembalikan URL media.', 404);
+        }
+
+        return [
+            'file_url' => $fileUrl,
+            'filename' => isset($results['filename']) ? (string) $results['filename'] : null,
+            'media_type' => isset($results['media_type']) ? (string) $results['media_type'] : null,
+        ];
+    }
+
     private function request(?string $deviceId = null): PendingRequest
     {
         $request = Http::baseUrl($this->baseUrl)

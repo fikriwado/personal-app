@@ -26,6 +26,15 @@ class MessageRepository
             ->get();
     }
 
+    public function findForChat(WhatsAppChat $chat, int $messageId): ?WhatsAppMessage
+    {
+        return WhatsAppMessage::query()
+            ->where('whatsapp_chat_id', $chat->id)
+            ->whereKey($messageId)
+            ->with('chat.device')
+            ->first();
+    }
+
     /**
      * @param  array<int, array<string, mixed>>  $rows
      */
@@ -46,6 +55,8 @@ class MessageRepository
             $sentAt = $this->parseTimestamp($row['timestamp'] ?? null) ?? now();
             $type = (string) ($row['media_type'] ?? 'text');
             $body = isset($row['content']) && $row['content'] !== '' ? (string) $row['content'] : null;
+            $mediaFilename = $this->filenameFrom($row['filename'] ?? null);
+            $mediaSize = isset($row['file_length']) && is_numeric($row['file_length']) ? (int) $row['file_length'] : null;
 
             $message = WhatsAppMessage::query()
                 ->where('whatsapp_chat_id', $chat->id)
@@ -59,6 +70,8 @@ class MessageRepository
                     'direction' => $isFromMe ? WhatsAppMessageDirection::Outgoing : WhatsAppMessageDirection::Incoming,
                     'type' => $type !== '' ? $type : 'text',
                     'body' => $body,
+                    'media_filename' => $mediaFilename,
+                    'media_size' => $mediaSize,
                     'status' => $isFromMe ? WhatsAppMessageStatus::Sent : WhatsAppMessageStatus::Delivered,
                     'sent_at' => $sentAt,
                 ]);
@@ -69,6 +82,8 @@ class MessageRepository
             $message->update([
                 'type' => $type !== '' ? $type : 'text',
                 'body' => $body,
+                'media_filename' => $mediaFilename,
+                'media_size' => $mediaSize,
                 'sent_at' => $sentAt,
             ]);
         }
@@ -125,5 +140,16 @@ class MessageRepository
             ->whereIn('gowa_message_id', $ids)
             ->whereHas('chat', fn ($query) => $query->where('whatsapp_device_id', $device->id))
             ->update(['status' => $status->value]);
+    }
+
+    private function filenameFrom(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $filename = basename(trim($value));
+
+        return $filename !== '' ? $filename : null;
     }
 }

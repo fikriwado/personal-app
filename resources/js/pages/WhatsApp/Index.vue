@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { CheckCheck, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
+import { CheckCheck, FileText, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -15,6 +16,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
+import { useChatAvatar } from '@/composables/useChatAvatar';
+import { media as messageMedia } from '@/routes/app/whatsapp/messages';
 import { chatFilterOptions, useChatFilter } from '@/composables/useChatFilter';
 import { useChatMessages } from '@/composables/useChatMessages';
 import { useChatScroll } from '@/composables/useChatScroll';
@@ -35,6 +38,7 @@ const props = defineProps<{
 }>();
 
 const formatter = useWhatsAppFormat();
+const chatAvatar = useChatAvatar();
 
 const devices = computed(() => props.devices);
 const { filter, filtered, setFilter } = useDeviceFilter(devices);
@@ -48,6 +52,9 @@ const pairingDevice = ref<WhatsAppDevice | null>(null);
 const pendingDelete = ref<WhatsAppDevice | null>(null);
 
 const draft = ref('');
+const failedMedia = ref(new Set<number>());
+const lightboxOpen = ref(false);
+const lightboxSrc = ref<string | undefined>(undefined);
 const messageViewport = ref<HTMLElement | null>(null);
 
 function reloadChat(): void {
@@ -61,6 +68,7 @@ watch(() => props.activeChat?.id, scrollToBottom);
 
 const selectedAccount = computed(() => props.activeDevice);
 const selectedChat = computed(() => props.activeChat);
+const activeChatAvatar = computed(() => (selectedChat.value === null ? undefined : chatAvatar.url(selectedAccount.value?.gowa_device_id, selectedChat.value.jid)));
 const canSend = computed(() => selectedAccount.value?.status === 'connected' && !isSending.value && draft.value.trim() !== '');
 
 function openPairing(device: WhatsAppDevice | null): void {
@@ -85,6 +93,38 @@ function closeDeleteDialog(open: boolean): void {
     if (!open) {
         pendingDelete.value = null;
     }
+}
+
+const mediaTypes = new Set(['image', 'sticker', 'video', 'video_note', 'audio', 'ptt', 'document']);
+
+function isMediaMessage(message: WhatsAppMessage): boolean {
+    return mediaTypes.has(message.type);
+}
+
+function openLightbox(message: WhatsAppMessage): void {
+    const src = mediaUrl(message);
+
+    if (!src) {
+        return;
+    }
+
+    lightboxSrc.value = src;
+    lightboxOpen.value = true;
+}
+
+function mediaUrl(message: WhatsAppMessage): string | undefined {
+    const account = selectedAccount.value;
+    const chat = selectedChat.value;
+
+    if (!account || !chat || !message.gowa_message_id) {
+        return undefined;
+    }
+
+    return messageMedia.url({ device: account.gowa_device_id, chat: chat.jid, message: message.id });
+}
+
+function chatAvatarUrl(chat: WhatsAppChat): string | undefined {
+    return chatAvatar.url(selectedAccount.value?.gowa_device_id, chat.jid);
 }
 
 function chatHref(chat: WhatsAppChat): string {
@@ -258,6 +298,7 @@ async function sendMessage(): Promise<void> {
                             :initials="formatter.initials(item.name)"
                             :preview="item.last_message_preview ?? 'Belum ada pesan tersimpan'"
                             :time="formatter.chatTime(item.last_message_at)"
+                            :avatar="chatAvatarUrl(item)"
                             :unread="item.unread_count"
                             :href="chatHref(item)"
                             :active="item.id === selectedChat?.id" />
@@ -279,6 +320,7 @@ async function sendMessage(): Promise<void> {
                 <div class="flex h-14 shrink-0 items-center gap-3 border-b px-4">
                     <div class="relative shrink-0">
                         <Avatar class="size-9">
+                            <AvatarImage v-if="activeChatAvatar" :src="activeChatAvatar" alt="" />
                             <AvatarFallback class="text-xs font-medium">{{ formatter.initials(selectedChat.name) }}</AvatarFallback>
                         </Avatar>
                     </div>
@@ -306,8 +348,31 @@ async function sendMessage(): Promise<void> {
                     <div class="flex flex-col gap-2 p-4">
                         <p v-if="props.messages.length === 0" class="py-12 text-center text-xs text-muted-foreground">Belum ada pesan tersimpan untuk percakapan ini.</p>
                         <div v-for="message in props.messages" :key="message.id" :class="message.is_outgoing ? 'items-end' : 'items-start'" class="flex flex-col">
-                            <div :class="message.is_outgoing ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground'" class="max-w-[75%] rounded-2xl px-3 py-2">
-                                <p class="text-sm whitespace-pre-line">{{ message.body ?? `[${message.type}]` }}</p>
+                            <div
+                                :class="[
+                                    message.is_outgoing ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground',
+                                    isMediaMessage(message) && message.type !== 'document' ? 'w-72' : '',
+                                ]"
+                                class="max-w-[75%] rounded-2xl px-3 py-2">
+                                <template v-if="message.type === 'image' || message.type === 'sticker'">
+                                    <button v-if="mediaUrl(message) && !failedMedia.has(message.id)" type="button" class="block w-full cursor-zoom-in" @click="openLightbox(message)">
+                                        <img :src="mediaUrl(message)" alt="" loading="lazy" class="max-h-80 w-full rounded-lg object-contain" @error="failedMedia.add(message.id)" />
+                                    </button>
+                                    <p v-else class="text-sm">{{ message.type === 'sticker' ? 'Stiker tidak tersedia' : 'Gambar tidak tersedia' }}</p>
+                                </template>
+                                <video
+                                    v-else-if="(message.type === 'video' || message.type === 'video_note') && mediaUrl(message)"
+                                    :src="mediaUrl(message)"
+                                    controls
+                                    class="max-h-80 w-full rounded-lg object-contain" />
+                                <audio v-else-if="(message.type === 'audio' || message.type === 'ptt') && mediaUrl(message)" :src="mediaUrl(message)" controls class="w-64 max-w-full" />
+                                <a v-else-if="message.type === 'document' && mediaUrl(message)" :href="mediaUrl(message)" target="_blank" rel="noopener" class="flex items-center gap-2 py-0.5">
+                                    <FileText class="size-5 shrink-0 opacity-80" />
+                                    <span class="min-w-0 flex-1 truncate text-sm">{{ message.media_filename ?? 'Dokumen' }}</span>
+                                    <span class="shrink-0 text-[10px] tabular-nums opacity-70">{{ formatter.fileSize(message.media_size) }}</span>
+                                </a>
+                                <p v-else class="text-sm whitespace-pre-line">{{ message.body ?? `[${message.type}]` }}</p>
+                                <p v-if="isMediaMessage(message) && message.body" class="mt-1 text-sm whitespace-pre-line">{{ message.body }}</p>
                                 <span :class="message.is_outgoing ? 'text-primary-foreground/70' : 'text-muted-foreground'" class="mt-1 flex items-center justify-end gap-1 text-[10px]">
                                     {{ formatter.messageTime(message.sent_at) }}
                                     <CheckCheck v-if="message.is_outgoing" class="size-3" />
@@ -347,5 +412,13 @@ async function sendMessage(): Promise<void> {
                 </EmptyHeader>
             </Empty>
         </div>
+
+        <Dialog v-model:open="lightboxOpen">
+            <DialogContent class="flex w-auto max-w-none items-center justify-center bg-transparent p-0 shadow-none ring-0 sm:max-w-none">
+                <DialogTitle class="sr-only">Lihat gambar</DialogTitle>
+                <DialogDescription class="sr-only">Pratinjau gambar pesan WhatsApp</DialogDescription>
+                <img v-if="lightboxSrc" :src="lightboxSrc" alt="" class="max-h-[85vh] max-w-[92vw] rounded-lg object-contain" />
+            </DialogContent>
+        </Dialog>
     </AppShell>
 </template>

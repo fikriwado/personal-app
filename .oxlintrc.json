@@ -1,0 +1,31 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": ["typescript", "unicorn", "oxc", "vue"],
+    "categories": {
+        "correctness": "error"
+    },
+    "rules": {},
+    "env": {
+        "builtin": true,
+        "browser": true
+    },
+    "options": {
+        "denyWarnings": true
+    },
+    "ignorePatterns": [
+        "vendor/**",
+        "node_modules/**",
+        "public/**",
+        "bootstrap/ssr/**",
+        "storage/**",
+        "tailwind.config.js",
+        "resources/js/actions/**",
+        "resources/js/components/ui/*",
+        "resources/js/routes/**",
+        "resources/js/wayfinder/**",
+        "**/.agents/**",
+        "**/.claude/**",
+        "**/.cursor/**",
+        "**/.junie/**"
+    ]
+}

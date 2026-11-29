@@ -29,16 +29,23 @@ interface NavItem {
 }
 
 const page = usePage();
+
+function isActive(url: string): boolean {
+    return page.url === url || (url !== '#' && page.url.startsWith(`${url}/`));
+}
 const { state } = useSidebar();
 
 const items: NavItem[] = [
     { title: 'Today', url: '/app/dashboard', icon: Sun, badge: '5' },
     { title: 'Task', url: '#', icon: ListChecks, badge: '12' },
-    { title: 'WhatsApp', url: '#', icon: MessageCircle },
+    { title: 'WhatsApp', url: '/app/whatsapp', icon: MessageCircle },
     { title: 'Calendar', url: '#', icon: Calendar },
     { title: 'Money', url: '#', icon: Wallet },
     { title: 'Notes', url: '#', icon: StickyNote, badge: '3' },
 ];
+
+const activeItemClass =
+    'relative font-semibold before:absolute before:top-1/2 before:left-0 before:h-5 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-sidebar-primary group-data-[collapsible=icon]:before:hidden data-active:[&>svg]:text-sidebar-primary';
 </script>
 
 <template>
@@ -64,7 +71,7 @@ const items: NavItem[] = [
                 <SidebarGroupContent>
                     <SidebarMenu>
                         <SidebarMenuItem v-for="item in items" :key="item.title">
-                            <SidebarMenuButton :is-active="page.url === item.url" :tooltip="item.title" as-child>
+                            <SidebarMenuButton :is-active="isActive(item.url)" :tooltip="item.title" :class="isActive(item.url) && activeItemClass" as-child>
                                 <component :is="item.url.startsWith('/') ? Link : 'a'" :href="item.url">
                                     <component :is="item.icon" />
                                     <span>{{ item.title }}</span>

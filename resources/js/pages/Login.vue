@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import AuthHeader from '@/components/AuthHeader.vue';
 import AuthSplitLayout from '@/components/AuthSplitLayout.vue';
 import GoogleButton from '@/components/GoogleButton.vue';
@@ -23,7 +24,9 @@ import { Input } from '@/components/ui/input';
                 <Input id="password" type="password" autocomplete="current-password" />
             </Field>
             <Field>
-                <Button type="button">Login</Button>
+                <Button as-child>
+                    <Link href="/app/dashboard">Login</Link>
+                </Button>
             </Field>
             <FieldSeparator class="*:data-[slot=field-separator-content]:bg-card">Or continue with</FieldSeparator>
             <Field>

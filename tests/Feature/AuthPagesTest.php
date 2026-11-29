@@ -19,3 +19,9 @@ test('renders the forgot password page', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('ForgotPassword'));
 });
+
+test('renders the dashboard page', function () {
+    $this->get(route('app.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('Dashboard'));
+});

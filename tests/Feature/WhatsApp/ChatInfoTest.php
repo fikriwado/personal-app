@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppMessage;
@@ -7,6 +8,8 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+
     config(['whatsapp.base_url' => 'http://gowa.test']);
 });
 

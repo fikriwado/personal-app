@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\Exceptions\GowaException;
 use App\Services\WhatsApp\MessageService;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class MessageMediaController extends Controller
@@ -15,9 +16,9 @@ class MessageMediaController extends Controller
         private readonly MessageService $messages,
     ) {}
 
-    public function __invoke(string $device, string $chat, int $message): Response
+    public function __invoke(Request $request, string $device, string $chat, int $message): Response
     {
-        $chatModel = $this->chats->resolveChat($device, $chat);
+        $chatModel = $this->chats->resolveChat($request->user(), $device, $chat);
         $messageModel = $this->messages->findMessage($chatModel, $message);
 
         abort_if($messageModel === null, 404);

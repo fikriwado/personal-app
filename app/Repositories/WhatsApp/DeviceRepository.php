@@ -2,6 +2,7 @@
 
 namespace App\Repositories\WhatsApp;
 
+use App\Models\User;
 use App\Models\WhatsAppDevice;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -10,13 +11,22 @@ class DeviceRepository
     /**
      * @return Collection<int, WhatsAppDevice>
      */
-    public function allWithChatCounts(): Collection
+    public function allWithChatCounts(User $user): Collection
     {
         return WhatsAppDevice::query()
+            ->where('user_id', $user->id)
             ->withCount('chats')
             ->withSum('chats', 'unread_count')
             ->orderBy('name')
             ->get();
+    }
+
+    public function findForUser(User $user, string $gowaDeviceId): ?WhatsAppDevice
+    {
+        return WhatsAppDevice::query()
+            ->where('user_id', $user->id)
+            ->where('gowa_device_id', $gowaDeviceId)
+            ->first();
     }
 
     public function findByGowaId(string $gowaDeviceId): ?WhatsAppDevice

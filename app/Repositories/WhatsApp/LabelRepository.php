@@ -3,6 +3,7 @@
 namespace App\Repositories\WhatsApp;
 
 use App\Enums\WhatsAppLabelColor;
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppLabel;
 use Illuminate\Database\Eloquent\Collection;
@@ -12,30 +13,36 @@ class LabelRepository
     /**
      * @return Collection<int, WhatsAppLabel>
      */
-    public function all(): Collection
+    public function all(User $user): Collection
     {
-        return WhatsAppLabel::query()->orderBy('name')->get();
+        return WhatsAppLabel::query()
+            ->where('user_id', $user->id)
+            ->orderBy('name')
+            ->get();
     }
 
     /**
      * @param  array{name: string, color: string}  $attributes
      */
-    public function create(array $attributes): WhatsAppLabel
+    public function create(User $user, array $attributes): WhatsAppLabel
     {
-        return WhatsAppLabel::query()->create($attributes);
+        return WhatsAppLabel::query()->create([
+            ...$attributes,
+            'user_id' => $user->id,
+        ]);
     }
 
     /**
-     * Make sure every default label exists without touching labels the user
-     * already created, renamed, or deleted.
+     * Make sure every default label exists for the user without touching
+     * labels they already created, renamed, or deleted.
      *
      * @param  array<int, array{name: string, color: WhatsAppLabelColor}>  $labels
      */
-    public function ensure(array $labels): void
+    public function ensureForUser(User $user, array $labels): void
     {
         foreach ($labels as $label) {
             WhatsAppLabel::query()->firstOrCreate(
-                ['name' => $label['name']],
+                ['user_id' => $user->id, 'name' => $label['name']],
                 ['color' => $label['color']],
             );
         }
@@ -59,8 +66,14 @@ class LabelRepository
     /**
      * @param  array<int, int>  $labelIds
      */
-    public function syncForChat(WhatsAppChat $chat, array $labelIds): void
+    public function syncForChat(User $user, WhatsAppChat $chat, array $labelIds): void
     {
-        $chat->labels()->sync($labelIds);
+        $ownedIds = WhatsAppLabel::query()
+            ->where('user_id', $user->id)
+            ->whereKey($labelIds)
+            ->pluck('id')
+            ->all();
+
+        $chat->labels()->sync($ownedIds);
     }
 }

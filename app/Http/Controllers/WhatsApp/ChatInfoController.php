@@ -9,6 +9,7 @@ use App\Http\Resources\WhatsApp\MessageResource;
 use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\MessageService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class ChatInfoController extends Controller
 {
@@ -17,9 +18,9 @@ class ChatInfoController extends Controller
         private readonly MessageService $messages,
     ) {}
 
-    public function __invoke(string $device, string $chat): JsonResponse
+    public function __invoke(Request $request, string $device, string $chat): JsonResponse
     {
-        $chatModel = $this->chats->resolveChat($device, $chat);
+        $chatModel = $this->chats->resolveChat($request->user(), $device, $chat);
         $shared = $this->messages->sharedMedia($chatModel);
 
         return response()->json([

@@ -25,7 +25,12 @@ class StoreLabelRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:40', Rule::unique('whatsapp_labels', 'name')],
+            'name' => [
+                'required',
+                'string',
+                'max:40',
+                Rule::unique('whatsapp_labels', 'name')->where('user_id', $this->user()->id),
+            ],
             'color' => ['required', Rule::enum(WhatsAppLabelColor::class)],
         ];
     }

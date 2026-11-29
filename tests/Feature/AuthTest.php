@@ -1,0 +1,88 @@
+<?php
+
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+
+test('a user can login with valid credentials', function () {
+    $user = User::factory()->create([
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+    ]);
+
+    $this->post(route('login.store'), [
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+    ])->assertRedirect(route('app.dashboard'));
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('a user cannot login with invalid credentials', function () {
+    User::factory()->create(['email' => 'dewi@example.com']);
+
+    $this->post(route('login.store'), [
+        'email' => 'dewi@example.com',
+        'password' => 'salah',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+});
+
+test('login requires an email and password', function () {
+    $this->post(route('login.store'), [])
+        ->assertSessionHasErrors(['email', 'password']);
+
+    $this->assertGuest();
+});
+
+test('a user can register a new account', function () {
+    $this->post(route('register.store'), [
+        'name' => 'Dewi Lestari',
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+        'password_confirmation' => 'rahasia123',
+    ])->assertRedirect(route('app.dashboard'));
+
+    $user = User::query()->where('email', 'dewi@example.com')->first();
+
+    expect($user)->not->toBeNull()
+        ->and($user->name)->toBe('Dewi Lestari')
+        ->and(Hash::check('rahasia123', $user->password))->toBeTrue();
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('register requires a unique email', function () {
+    User::factory()->create(['email' => 'dewi@example.com']);
+
+    $this->post(route('register.store'), [
+        'name' => 'Dewi Lestari',
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+        'password_confirmation' => 'rahasia123',
+    ])->assertSessionHasErrors('email');
+
+    expect(User::query()->count())->toBe(1);
+});
+
+test('register requires a confirmed password', function () {
+    $this->post(route('register.store'), [
+        'name' => 'Dewi Lestari',
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+        'password_confirmation' => 'beda123',
+    ])->assertSessionHasErrors('password');
+
+    expect(Auth::check())->toBeFalse();
+});
+
+test('a user can logout', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->post(route('logout'))
+        ->assertRedirect(route('home'));
+
+    $this->assertGuest();
+});

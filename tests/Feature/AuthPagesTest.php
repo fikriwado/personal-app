@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -23,18 +24,24 @@ test('renders the forgot password page', function () {
 });
 
 test('renders the dashboard page', function () {
+    $this->actingAs(User::factory()->create());
+
     $this->get(route('app.dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Dashboard/Index'));
 });
 
 test('renders the whatsapp page', function () {
+    $this->actingAs(User::factory()->create());
+
     $this->get(route('app.whatsapp'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('WhatsApp/Index')->where('device', null)->where('chat', null)->has('devices', 0));
 });
 
 test('renders the whatsapp page with its devices', function () {
+    $this->actingAs(User::factory()->create());
+
     $device = WhatsAppDevice::factory()->create(['name' => 'Pribadi']);
     WhatsAppChat::factory()->count(2)->for($device, 'device')->create(['unread_count' => 3]);
 
@@ -51,12 +58,16 @@ test('renders the whatsapp page with its devices', function () {
 });
 
 test('renders the whatsapp device page', function () {
+    $this->actingAs(User::factory()->create());
+
     $this->get(route('app.whatsapp.device', ['device' => 'pribadi']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('WhatsApp/Index')->where('device', 'pribadi')->where('chat', null));
 });
 
 test('renders the whatsapp chat page', function () {
+    $this->actingAs(User::factory()->create());
+
     $this->get(route('app.whatsapp.chat', ['device' => 'pribadi', 'chat' => 'dewi-lestari']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('WhatsApp/Index')->where('device', 'pribadi')->where('chat', 'dewi-lestari'));

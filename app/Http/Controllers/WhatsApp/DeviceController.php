@@ -12,6 +12,7 @@ use App\Models\WhatsAppDevice;
 use App\Services\WhatsApp\DeviceService;
 use App\Services\WhatsApp\Exceptions\GowaException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
@@ -21,15 +22,15 @@ class DeviceController extends Controller
 
     public function __construct(private readonly DeviceService $service) {}
 
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        return DeviceResource::collection($this->service->devicesForIndex());
+        return DeviceResource::collection($this->service->devicesForIndex($request->user()));
     }
 
     public function store(StoreDeviceRequest $request): JsonResponse
     {
         try {
-            $device = $this->service->create($request->string('name')->toString());
+            $device = $this->service->create($request->user(), $request->string('name')->toString());
         } catch (GowaException $exception) {
             return $this->gowaError($exception);
         }

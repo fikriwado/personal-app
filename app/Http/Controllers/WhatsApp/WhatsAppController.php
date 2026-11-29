@@ -7,12 +7,10 @@ use App\Http\Resources\WhatsApp\ChatResource;
 use App\Http\Resources\WhatsApp\DeviceResource;
 use App\Http\Resources\WhatsApp\LabelResource;
 use App\Http\Resources\WhatsApp\MessageResource;
-use App\Models\WhatsAppDevice;
 use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\DeviceService;
 use App\Services\WhatsApp\LabelService;
 use App\Services\WhatsApp\MessageService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -44,11 +42,7 @@ class WhatsAppController extends Controller
 
     public function deviceSync(Request $request, string $device): JsonResponse
     {
-        $deviceModel = $this->devices->findByGowaId($device);
-
-        if ($deviceModel === null) {
-            throw (new ModelNotFoundException)->setModel(WhatsAppDevice::class, [$device]);
-        }
+        $deviceModel = $this->devices->findForUser($request->user(), $device);
 
         $sync = $this->chats->chatsForDevice($deviceModel, $request->boolean('messages'));
 
@@ -60,7 +54,7 @@ class WhatsAppController extends Controller
 
     public function sync(Request $request, string $device, string $chat): JsonResponse
     {
-        $chatModel = $this->chats->resolveChat($device, $chat);
+        $chatModel = $this->chats->resolveChat($request->user(), $device, $chat);
         $deviceModel = $chatModel->device;
         $gatewayAvailable = true;
 
@@ -99,7 +93,7 @@ class WhatsAppController extends Controller
 
     private function render(Request $request, ?string $device, ?string $chat): Response
     {
-        $devices = $this->devices->devicesForIndex();
+        $devices = $this->devices->devicesForIndex($request->user());
         $activeDevice = $device === null ? null : $devices->firstWhere('gowa_device_id', $device);
 
         $chats = collect();
@@ -120,7 +114,7 @@ class WhatsAppController extends Controller
             }
 
             if ($chat !== null) {
-                $activeChat = $this->chats->resolveChat($activeDevice->gowa_device_id, $chat);
+                $activeChat = $this->chats->resolveChat($request->user(), $activeDevice->gowa_device_id, $chat);
                 $messageSync = $this->messages->messagesForChat($activeChat);
                 $messages = $messageSync['messages'];
                 $gatewayAvailable = $gatewayAvailable && $messageSync['gateway_available'];
@@ -144,7 +138,7 @@ class WhatsAppController extends Controller
             'activeChat' => $activeChat === null ? null : (new ChatResource($activeChat))->resolve(),
             'messages' => MessageResource::collection($messages)->resolve(),
             'gatewayAvailable' => $gatewayAvailable,
-            'labels' => LabelResource::collection($this->labels->all())->resolve(),
+            'labels' => LabelResource::collection($this->labels->all($request->user()))->resolve(),
         ]);
     }
 }

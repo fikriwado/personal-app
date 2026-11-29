@@ -3,10 +3,12 @@
 namespace App\Services\WhatsApp;
 
 use App\Enums\WhatsAppDeviceStatus;
+use App\Models\User;
 use App\Models\WhatsAppDevice;
 use App\Repositories\WhatsApp\DeviceRepository;
 use App\Services\WhatsApp\Exceptions\GowaRequestException;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
 class DeviceService
@@ -19,23 +21,30 @@ class DeviceService
     /**
      * @return Collection<int, WhatsAppDevice>
      */
-    public function devicesForIndex(): Collection
+    public function devicesForIndex(User $user): Collection
     {
-        return $this->repository->allWithChatCounts();
+        return $this->repository->allWithChatCounts($user);
     }
 
-    public function findByGowaId(string $gowaDeviceId): ?WhatsAppDevice
+    public function findForUser(User $user, string $gowaDeviceId): WhatsAppDevice
     {
-        return $this->repository->findByGowaId($gowaDeviceId);
+        $device = $this->repository->findForUser($user, $gowaDeviceId);
+
+        if ($device === null) {
+            throw (new ModelNotFoundException)->setModel(WhatsAppDevice::class, [$gowaDeviceId]);
+        }
+
+        return $device;
     }
 
-    public function create(string $name): WhatsAppDevice
+    public function create(User $user, string $name): WhatsAppDevice
     {
         $gowaDeviceId = $this->uniqueDeviceId($name);
 
         $this->client->addDevice($gowaDeviceId);
 
         return $this->repository->create([
+            'user_id' => $user->id,
             'gowa_device_id' => $gowaDeviceId,
             'name' => $name,
             'status' => WhatsAppDeviceStatus::Disconnected,

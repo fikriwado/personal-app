@@ -19,57 +19,67 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [LoginController::class, 'create'])->name('home');
 
+Route::get('/login', [LoginController::class, 'create'])->name('login');
+
+Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+
 Route::get('/register', [RegisterController::class, 'create'])->name('register');
+
+Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
 
 Route::get('/forgot-password', [ForgotPasswordController::class, 'create'])->name('forgot-password');
 
-Route::get('/app/dashboard', [DashboardController::class, 'index'])->name('app.dashboard');
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
-Route::get('/app/whatsapp/devices', [DeviceController::class, 'index'])->name('app.whatsapp.devices.index');
+    Route::get('/app/dashboard', [DashboardController::class, 'index'])->name('app.dashboard');
 
-Route::post('/app/whatsapp/devices', [DeviceController::class, 'store'])->name('app.whatsapp.devices.store');
+    Route::get('/app/whatsapp/devices', [DeviceController::class, 'index'])->name('app.whatsapp.devices.index');
 
-Route::patch('/app/whatsapp/devices/{device}', [DeviceController::class, 'update'])->name('app.whatsapp.devices.update');
+    Route::post('/app/whatsapp/devices', [DeviceController::class, 'store'])->name('app.whatsapp.devices.store');
 
-Route::delete('/app/whatsapp/devices/{device}', [DeviceController::class, 'destroy'])->name('app.whatsapp.devices.destroy');
+    Route::patch('/app/whatsapp/devices/{device}', [DeviceController::class, 'update'])->name('app.whatsapp.devices.update');
 
-Route::post('/app/whatsapp/devices/{device}/qr', [DeviceController::class, 'qr'])->name('app.whatsapp.devices.qr');
+    Route::delete('/app/whatsapp/devices/{device}', [DeviceController::class, 'destroy'])->name('app.whatsapp.devices.destroy');
 
-Route::post('/app/whatsapp/devices/{device}/pair', [DeviceController::class, 'pair'])->name('app.whatsapp.devices.pair');
+    Route::post('/app/whatsapp/devices/{device}/qr', [DeviceController::class, 'qr'])->name('app.whatsapp.devices.qr');
 
-Route::get('/app/whatsapp/devices/{device}/status', [DeviceController::class, 'status'])->name('app.whatsapp.devices.status');
+    Route::post('/app/whatsapp/devices/{device}/pair', [DeviceController::class, 'pair'])->name('app.whatsapp.devices.pair');
 
-Route::post('/app/whatsapp/devices/{device}/logout', [DeviceController::class, 'logout'])->name('app.whatsapp.devices.logout');
+    Route::get('/app/whatsapp/devices/{device}/status', [DeviceController::class, 'status'])->name('app.whatsapp.devices.status');
 
-Route::get('/app/whatsapp/{device}/avatar', ChatAvatarController::class)->name('app.whatsapp.avatar');
+    Route::post('/app/whatsapp/devices/{device}/logout', [DeviceController::class, 'logout'])->name('app.whatsapp.devices.logout');
 
-Route::post('/app/whatsapp/labels', [LabelController::class, 'store'])->name('app.whatsapp.labels.store');
+    Route::get('/app/whatsapp/{device}/avatar', ChatAvatarController::class)->name('app.whatsapp.avatar');
 
-Route::patch('/app/whatsapp/labels/{label}', [LabelController::class, 'update'])->name('app.whatsapp.labels.update');
+    Route::post('/app/whatsapp/labels', [LabelController::class, 'store'])->name('app.whatsapp.labels.store');
 
-Route::delete('/app/whatsapp/labels/{label}', [LabelController::class, 'destroy'])->name('app.whatsapp.labels.destroy');
+    Route::patch('/app/whatsapp/labels/{label}', [LabelController::class, 'update'])->name('app.whatsapp.labels.update');
 
-Route::post('/app/whatsapp/{device}/{chat}/unread', ChatUnreadController::class)->name('app.whatsapp.chat.unread');
+    Route::delete('/app/whatsapp/labels/{label}', [LabelController::class, 'destroy'])->name('app.whatsapp.labels.destroy');
 
-Route::put('/app/whatsapp/{device}/{chat}/labels', [ChatLabelController::class, 'update'])->name('app.whatsapp.chat.labels');
+    Route::post('/app/whatsapp/{device}/{chat}/unread', ChatUnreadController::class)->name('app.whatsapp.chat.unread');
 
-Route::get('/app/whatsapp/{device}/sync', [WhatsAppController::class, 'deviceSync'])->name('app.whatsapp.device.sync');
+    Route::put('/app/whatsapp/{device}/{chat}/labels', [ChatLabelController::class, 'update'])->name('app.whatsapp.chat.labels');
 
-Route::get('/app/whatsapp/{device}/{chat}/sync', [WhatsAppController::class, 'sync'])->name('app.whatsapp.sync');
+    Route::get('/app/whatsapp/{device}/sync', [WhatsAppController::class, 'deviceSync'])->name('app.whatsapp.device.sync');
 
-Route::get('/app/whatsapp/{device}/{chat}/info', ChatInfoController::class)->name('app.whatsapp.chat.info');
+    Route::get('/app/whatsapp/{device}/{chat}/sync', [WhatsAppController::class, 'sync'])->name('app.whatsapp.sync');
 
-Route::get('/app/whatsapp/{device}/{chat}/{message}/media', MessageMediaController::class)
-    ->whereNumber('message')
-    ->name('app.whatsapp.messages.media');
+    Route::get('/app/whatsapp/{device}/{chat}/info', ChatInfoController::class)->name('app.whatsapp.chat.info');
 
-Route::post('/app/whatsapp/{device}/{chat}/messages', [MessageController::class, 'store'])->name('app.whatsapp.messages.store');
+    Route::get('/app/whatsapp/{device}/{chat}/{message}/media', MessageMediaController::class)
+        ->whereNumber('message')
+        ->name('app.whatsapp.messages.media');
 
-Route::get('/app/whatsapp', [WhatsAppController::class, 'index'])->name('app.whatsapp');
+    Route::post('/app/whatsapp/{device}/{chat}/messages', [MessageController::class, 'store'])->name('app.whatsapp.messages.store');
 
-Route::get('/app/whatsapp/{device}', [WhatsAppController::class, 'device'])->name('app.whatsapp.device');
+    Route::get('/app/whatsapp', [WhatsAppController::class, 'index'])->name('app.whatsapp');
 
-Route::get('/app/whatsapp/{device}/{chat}', [WhatsAppController::class, 'chat'])->name('app.whatsapp.chat');
+    Route::get('/app/whatsapp/{device}', [WhatsAppController::class, 'device'])->name('app.whatsapp.device');
+
+    Route::get('/app/whatsapp/{device}/{chat}', [WhatsAppController::class, 'chat'])->name('app.whatsapp.chat');
+});
 
 Route::post('/webhooks/gowa', WebhookController::class)
     ->middleware(VerifyGowaSignature::class)

@@ -29,7 +29,9 @@ class UpdateLabelRequest extends FormRequest
                 'required',
                 'string',
                 'max:40',
-                Rule::unique('whatsapp_labels', 'name')->ignore($this->route('label')),
+                Rule::unique('whatsapp_labels', 'name')
+                    ->where('user_id', $this->user()->id)
+                    ->ignore($this->route('label')),
             ],
             'color' => ['required', Rule::enum(WhatsAppLabelColor::class)],
         ];

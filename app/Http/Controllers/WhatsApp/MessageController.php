@@ -23,7 +23,7 @@ class MessageController extends Controller
 
     public function store(StoreMessageRequest $request, string $device, string $chat): JsonResponse
     {
-        $chatModel = $this->chats->resolveChat($device, $chat);
+        $chatModel = $this->chats->resolveChat($request->user(), $device, $chat);
 
         try {
             $file = $request->file('file');

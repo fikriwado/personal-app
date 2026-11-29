@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\WhatsAppDeviceStatus;
+use App\Models\Concerns\ScopedToAuthenticatedUser;
 use Database\Factories\WhatsAppDeviceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,7 +27,7 @@ use Illuminate\Support\Carbon;
 class WhatsAppDevice extends Model
 {
     /** @use HasFactory<WhatsAppDeviceFactory> */
-    use HasFactory;
+    use HasFactory, ScopedToAuthenticatedUser;
 
     protected $table = 'whatsapp_devices';
 

@@ -1,9 +1,14 @@
 <?php
 
 use App\Enums\WhatsAppLabelColor;
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppLabel;
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 function labelChat(): WhatsAppChat
 {

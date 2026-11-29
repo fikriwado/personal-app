@@ -18,12 +18,12 @@ class ChatLabelController extends Controller
 
     public function update(SyncChatLabelsRequest $request, string $device, string $chat): JsonResponse
     {
-        $chatModel = $this->chats->resolveChat($device, $chat);
+        $chatModel = $this->chats->resolveChat($request->user(), $device, $chat);
 
         /** @var array<int, int> $labelIds */
         $labelIds = array_map('intval', $request->validated('labels'));
 
-        $chatModel = $this->labels->syncForChat($chatModel, $labelIds);
+        $chatModel = $this->labels->syncForChat($request->user(), $chatModel, $labelIds);
 
         return response()->json([
             'chat' => (new ChatResource($chatModel))->resolve(),

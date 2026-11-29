@@ -1,9 +1,14 @@
 <?php
 
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppMessage;
 use Illuminate\Support\Facades\Http;
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->create());
+});
 
 test('returns chats and recent messages without calling gowa', function () {
     $device = WhatsAppDevice::factory()->create();

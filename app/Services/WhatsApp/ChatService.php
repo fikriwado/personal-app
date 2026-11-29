@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Repositories\WhatsApp\ChatRepository;
@@ -70,9 +71,9 @@ class ChatService
         return $this->repository->forDevice($device);
     }
 
-    public function resolveChat(string $gowaDeviceId, string $jid): WhatsAppChat
+    public function resolveChat(User $user, string $gowaDeviceId, string $jid): WhatsAppChat
     {
-        $device = $this->devices->findByGowaId($gowaDeviceId);
+        $device = $this->devices->findForUser($user, $gowaDeviceId);
 
         if ($device === null) {
             throw (new ModelNotFoundException)->setModel(WhatsAppDevice::class, [$gowaDeviceId]);

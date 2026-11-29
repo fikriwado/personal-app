@@ -17,7 +17,7 @@ class ChatAvatarController extends Controller
 
     public function __invoke(ChatAvatarRequest $request, string $device): Response
     {
-        $model = $this->devices->findByGowaId($device);
+        $model = $this->devices->findForUser($request->user(), $device);
 
         abort_if($model === null, 404);
 

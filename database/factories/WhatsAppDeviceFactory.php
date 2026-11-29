@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\WhatsAppDeviceStatus;
 use App\Models\WhatsAppDevice;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * @extends Factory<WhatsAppDevice>
@@ -19,6 +20,7 @@ class WhatsAppDeviceFactory extends Factory
     public function definition(): array
     {
         return [
+            'user_id' => Auth::id(),
             'gowa_device_id' => fake()->unique()->slug(2),
             'name' => fake()->randomElement(['Pribadi', 'Kantor', 'Jualan']),
             'phone_number' => fake()->unique()->numerify('+628##########'),

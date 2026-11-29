@@ -25,7 +25,10 @@ class SyncChatLabelsRequest extends FormRequest
     {
         return [
             'labels' => ['present', 'array'],
-            'labels.*' => ['integer', Rule::exists('whatsapp_labels', 'id')],
+            'labels.*' => [
+                'integer',
+                Rule::exists('whatsapp_labels', 'id')->where('user_id', $this->user()->id),
+            ],
         ];
     }
 }

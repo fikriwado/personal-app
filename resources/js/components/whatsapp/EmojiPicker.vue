@@ -91,7 +91,7 @@ function updateOpen(open: boolean): void {
                     class="h-6 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent" />
             </div>
 
-            <div class="flex gap-1 overflow-x-auto border-b p-1.5">
+            <div class="no-scrollbar flex gap-1 overflow-x-auto border-b p-1.5">
                 <button
                     v-for="category in categories"
                     :key="category.name"
@@ -108,7 +108,7 @@ function updateOpen(open: boolean): void {
                 </button>
             </div>
 
-            <div class="h-64 overflow-y-auto p-1.5">
+            <div class="no-scrollbar h-64 overflow-y-auto p-1.5">
                 <p v-if="loading" class="py-10 text-center text-xs text-muted-foreground">Memuat emoji…</p>
                 <p v-else-if="visibleEmojis.length === 0" class="py-10 text-center text-xs text-muted-foreground">Emoji tidak ditemukan.</p>
                 <div v-else class="grid grid-cols-8 gap-0.5">

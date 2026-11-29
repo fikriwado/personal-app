@@ -10,6 +10,8 @@ test('returns chats and recent messages without calling gowa', function () {
     $chat = WhatsAppChat::factory()->for($device, 'device')->create([
         'jid' => '628123456789@s.whatsapp.net',
         'last_message_preview' => 'Halo',
+        'last_message_at' => '2026-11-28T10:00:00+00:00',
+        'messages_synced_at' => '2026-11-28T10:00:05+00:00',
     ]);
     WhatsAppMessage::factory()->for($chat, 'chat')->create(['body' => 'Halo']);
 
@@ -363,4 +365,61 @@ test('device sync ignores status broadcasts and channels', function () {
         ->assertJsonPath('chats.0.jid', '628111222333@s.whatsapp.net');
 
     expect(WhatsAppChat::count())->toBe(1);
+});
+
+test('refreshes the open chat when its stored messages are behind the chat list', function () {
+    config(['whatsapp.base_url' => 'http://gowa.test']);
+
+    $device = WhatsAppDevice::factory()->create();
+    $chat = WhatsAppChat::factory()->for($device, 'device')->create([
+        'jid' => '628123456789@s.whatsapp.net',
+        'last_message_at' => '2026-11-28T10:00:00+00:00',
+        'messages_synced_at' => '2026-11-28T09:55:00+00:00',
+    ]);
+
+    Http::fake([
+        'http://gowa.test/chat/*/messages*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => [[
+                'id' => 'NEW-1',
+                'content' => 'Pesan baru',
+                'is_from_me' => false,
+                'timestamp' => '2026-11-28T10:00:00+00:00',
+            ]]],
+        ]),
+    ]);
+
+    $uri = route('app.whatsapp.sync', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]);
+
+    $this->getJson($uri)->assertOk()
+        ->assertJsonPath('messages.0.body', 'Pesan baru');
+
+    // The throttle keeps the four second poll from calling the gateway twice.
+    $this->getJson($uri)->assertOk();
+
+    Http::assertSentCount(1);
+    expect(WhatsAppMessage::count())->toBe(1);
+});
+
+test('does not call gowa for an open chat that is already up to date', function () {
+    config(['whatsapp.base_url' => 'http://gowa.test']);
+
+    $device = WhatsAppDevice::factory()->create();
+    $chat = WhatsAppChat::factory()->for($device, 'device')->create([
+        'jid' => '628123456789@s.whatsapp.net',
+        'last_message_at' => '2026-11-28T10:00:00+00:00',
+        'messages_synced_at' => '2026-11-28T10:00:05+00:00',
+    ]);
+
+    Http::fake();
+
+    $this->getJson(route('app.whatsapp.sync', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]))->assertOk();
+
+    Http::assertNothingSent();
 });

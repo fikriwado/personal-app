@@ -24,19 +24,19 @@ class WhatsAppController extends Controller
         private readonly MessageService $messages,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return $this->render(device: null, chat: null);
+        return $this->render($request, device: null, chat: null);
     }
 
-    public function device(string $device): Response
+    public function device(Request $request, string $device): Response
     {
-        return $this->render(device: $device, chat: null);
+        return $this->render($request, device: $device, chat: null);
     }
 
-    public function chat(string $device, string $chat): Response
+    public function chat(Request $request, string $device, string $chat): Response
     {
-        return $this->render(device: $device, chat: $chat);
+        return $this->render($request, device: $device, chat: $chat);
     }
 
     public function deviceSync(Request $request, string $device): JsonResponse
@@ -65,6 +65,16 @@ class WhatsAppController extends Controller
             $gatewayAvailable = $this->messages->refreshFromGowa($chatModel);
             $chatSync = $this->chats->chatsForDevice($deviceModel, true);
             $gatewayAvailable = $chatSync['gateway_available'] && $gatewayAvailable;
+        } elseif ($deviceModel !== null) {
+            // The open conversation keeps itself fresh: the chat list poll
+            // advances last_message_at, this pulls the new messages right away
+            // instead of waiting for the slower backfill to pick this chat.
+            $refreshed = $this->messages->refreshIfStale($chatModel);
+
+            if ($refreshed !== null) {
+                $gatewayAvailable = $refreshed;
+                $chatModel->refresh();
+            }
         }
 
         // The open conversation is visible, so its unread badge clears.
@@ -84,7 +94,7 @@ class WhatsAppController extends Controller
         ]);
     }
 
-    private function render(?string $device, ?string $chat): Response
+    private function render(Request $request, ?string $device, ?string $chat): Response
     {
         $devices = $this->devices->devicesForIndex();
         $activeDevice = $device === null ? null : $devices->firstWhere('gowa_device_id', $device);
@@ -112,8 +122,12 @@ class WhatsAppController extends Controller
                 $messages = $messageSync['messages'];
                 $gatewayAvailable = $gatewayAvailable && $messageSync['gateway_available'];
 
-                // Opening a conversation marks it as read.
-                $this->chats->markRead($activeChat);
+                // Opening a conversation marks it as read, but a prefetched
+                // page is not an open conversation yet.
+                if ($activeChat->unread_count > 0 && ! $request->header('X-Inertia-Prefetch')) {
+                    $this->chats->markRead($activeChat);
+                }
+
                 $chats = $this->chats->storedChatsForDevice($activeDevice);
             }
         }

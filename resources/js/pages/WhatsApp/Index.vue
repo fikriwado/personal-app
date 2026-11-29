@@ -89,7 +89,7 @@ const failedMedia = ref(new Set<number>());
 const chatInfoOpen = ref(false);
 const messageSearchOpen = ref(false);
 const messageQuery = ref('');
-const messageSearchInput = ref<HTMLInputElement | null>(null);
+const messageSearchBar = ref<HTMLElement | null>(null);
 const lightboxOpen = ref(false);
 const lightboxSrc = ref<string | undefined>(undefined);
 const messageViewport = ref<HTMLElement | null>(null);
@@ -289,7 +289,7 @@ function closeMessageSearch(): void {
 
 watch(messageSearchOpen, (open) => {
     if (open) {
-        void nextTick(() => messageSearchInput.value?.focus());
+        void nextTick(() => messageSearchBar.value?.querySelector('input')?.focus());
     }
 });
 
@@ -701,10 +701,9 @@ function onPaste(event: ClipboardEvent): void {
                     </div>
                 </div>
 
-                <div v-if="messageSearchOpen" class="flex h-11 shrink-0 items-center gap-2 border-b px-3">
+                <div v-if="messageSearchOpen" ref="messageSearchBar" class="flex h-11 shrink-0 items-center gap-2 border-b px-3">
                     <Search class="size-3.5 shrink-0 text-muted-foreground" />
                     <Input
-                        ref="messageSearchInput"
                         v-model="messageQuery"
                         type="search"
                         class="h-7 flex-1 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"

@@ -12,6 +12,7 @@ use App\Services\WhatsApp\Exceptions\GowaException;
 use App\Services\WhatsApp\Exceptions\GowaRequestException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class MessageService
@@ -28,9 +29,9 @@ class MessageService
     public function messagesForChat(WhatsAppChat $chat): array
     {
         // Switching chats reads from the database. The gateway is only asked
-        // for history the first time a conversation is opened, because the
-        // polling endpoints keep stored messages fresh afterwards.
-        $available = $chat->messages_synced_at === null
+        // when the stored history is behind what the chat list already knows
+        // about, so opening a conversation never shows stale messages.
+        $available = $this->isStale($chat)
             ? $this->refreshFromGowa($chat)
             : (bool) $chat->device?->isConnected();
 
@@ -38,6 +39,38 @@ class MessageService
             'messages' => $this->messages->forChat($chat),
             'gateway_available' => $available,
         ];
+    }
+
+    /**
+     * Refresh a conversation only when its stored history is behind the last
+     * activity reported by the gateway chat list. The throttle keeps repeated
+     * polls from hammering the gateway.
+     */
+    public function refreshIfStale(WhatsAppChat $chat, int $throttleSeconds = 8): ?bool
+    {
+        if (! $this->isStale($chat)) {
+            return null;
+        }
+
+        if (! Cache::add('whatsapp:stale-refresh:'.$chat->id, true, $throttleSeconds)) {
+            return null;
+        }
+
+        return $this->refreshFromGowa($chat);
+    }
+
+    /**
+     * The chat list poll keeps last_message_at fresh from the gateway, while
+     * messages_synced_at tells when we last pulled the conversation itself.
+     */
+    private function isStale(WhatsAppChat $chat): bool
+    {
+        if ($chat->messages_synced_at === null) {
+            return true;
+        }
+
+        return $chat->last_message_at !== null
+            && $chat->messages_synced_at->lessThan($chat->last_message_at);
     }
 
     /**

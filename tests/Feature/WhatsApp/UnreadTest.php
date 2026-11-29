@@ -139,3 +139,27 @@ test('the open conversation does not keep its own unread badge', function () {
 
     expect($chat->refresh()->unread_count)->toBe(0);
 });
+
+test('a prefetched chat page does not clear the unread badge', function () {
+    [$device, $chat] = unreadDevice();
+    $chat->update([
+        'unread_count' => 2,
+        'last_message_at' => now()->subHour(),
+        'messages_synced_at' => now(),
+    ]);
+
+    WhatsAppMessage::factory()->for($chat, 'chat')->count(2)->create();
+
+    Http::fake();
+
+    $this->get(route('app.whatsapp.chat', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]), ['X-Inertia-Prefetch' => 'true'])
+        ->assertOk();
+
+    expect($chat->refresh()->unread_count)->toBe(2)
+        ->and($chat->last_read_message_id)->toBeNull();
+
+    Http::assertNothingSent();
+});

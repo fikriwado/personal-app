@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { PhCaretUpDown, PhChatCircleDots, PhHouseLine, PhMagnifyingGlass } from '@phosphor-icons/vue';
+import { PhArrowsLeftRight, PhCaretUpDown, PhChartLineUp, PhChartPieSlice, PhChatCircleDots, PhHouseLine, PhMagnifyingGlass, PhTagSimple, PhWallet } from '@phosphor-icons/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -23,21 +23,45 @@ import {
 
 interface NavItem {
     title: string;
-    url: string;
     icon: Component;
+    url?: string;
     badge?: string;
+}
+
+interface NavGroup {
+    label: string;
+    items: NavItem[];
 }
 
 const page = usePage();
 
-function isActive(url: string): boolean {
-    return page.url === url || (url !== '#' && page.url.startsWith(`${url}/`));
+function isActive(url?: string): boolean {
+    if (!url) {
+        return false;
+    }
+
+    return page.url === url || page.url.startsWith(`${url}/`);
 }
 const { state } = useSidebar();
 
-const items: NavItem[] = [
-    { title: 'Dashboard', url: '/app/dashboard', icon: PhHouseLine },
-    { title: 'WhatsApp', url: '/app/whatsapp', icon: PhChatCircleDots },
+const groups: NavGroup[] = [
+    {
+        label: 'Overview',
+        items: [
+            { title: 'Dashboard', url: '/app/dashboard', icon: PhHouseLine },
+            { title: 'WhatsApp', url: '/app/whatsapp', icon: PhChatCircleDots },
+        ],
+    },
+    {
+        label: 'Keuangan',
+        items: [
+            { title: 'Transaksi', icon: PhArrowsLeftRight },
+            { title: 'Wallet', icon: PhWallet },
+            { title: 'Kategori', icon: PhTagSimple },
+            { title: 'Budget', icon: PhChartPieSlice },
+            { title: 'Laporan', icon: PhChartLineUp },
+        ],
+    },
 ];
 
 const activeItemClass =
@@ -62,13 +86,13 @@ const activeItemClass =
             </div>
         </SidebarHeader>
         <SidebarContent>
-            <SidebarGroup>
-                <SidebarGroupLabel>Overview</SidebarGroupLabel>
+            <SidebarGroup v-for="group in groups" :key="group.label">
+                <SidebarGroupLabel>{{ group.label }}</SidebarGroupLabel>
                 <SidebarGroupContent>
                     <SidebarMenu>
-                        <SidebarMenuItem v-for="item in items" :key="item.title">
+                        <SidebarMenuItem v-for="item in group.items" :key="item.title">
                             <SidebarMenuButton :is-active="isActive(item.url)" :tooltip="item.title" :class="isActive(item.url) && activeItemClass" as-child>
-                                <component :is="item.url.startsWith('/') ? Link : 'a'" :href="item.url">
+                                <component :is="item.url ? Link : 'button'" :href="item.url" :type="item.url ? undefined : 'button'">
                                     <component :is="item.icon" weight="duotone" :size="18" />
                                     <span>{{ item.title }}</span>
                                 </component>

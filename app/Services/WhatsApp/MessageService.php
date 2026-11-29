@@ -12,6 +12,7 @@ use App\Services\WhatsApp\Exceptions\GowaException;
 use App\Services\WhatsApp\Exceptions\GowaRequestException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 class MessageService
 {
@@ -26,24 +27,47 @@ class MessageService
      */
     public function messagesForChat(WhatsAppChat $chat): array
     {
-        $available = true;
-        $device = $chat->device;
-
-        if ($device !== null && $device->isConnected()) {
-            try {
-                $result = $this->client->messages($device->gowa_device_id, $chat->jid, ['limit' => 100]);
-                $rows = $result['data'] ?? [];
-                $this->messages->upsertFromGowa($chat, is_array($rows) ? $rows : []);
-                $this->refreshPreview($chat);
-            } catch (GowaException) {
-                $available = false;
-            }
-        }
+        $available = $this->refreshFromGowa($chat);
 
         return [
             'messages' => $this->messages->forChat($chat),
             'gateway_available' => $available,
         ];
+    }
+
+    /**
+     * Pull the latest history from GOWA and store it. Returns false when the
+     * gateway is unreachable so callers can fall back to stored messages.
+     */
+    public function refreshFromGowa(WhatsAppChat $chat): bool
+    {
+        $device = $chat->device;
+
+        if ($device === null || ! $device->isConnected()) {
+            return true;
+        }
+
+        $isFirstSync = $chat->messages_synced_at === null;
+
+        try {
+            $result = $this->client->messages($device->gowa_device_id, $chat->jid, ['limit' => 100]);
+            $rows = $result['data'] ?? [];
+            $this->messages->upsertFromGowa($chat, is_array($rows) ? $rows : []);
+            $this->refreshPreview($chat);
+
+            $this->chats->markMessagesSynced($chat);
+
+            if ($isFirstSync) {
+                // Imported history is not unread; only later arrivals count.
+                $this->chats->markRead($chat);
+            } else {
+                $this->chats->refreshUnread($chat);
+            }
+
+            return true;
+        } catch (GowaException) {
+            return false;
+        }
     }
 
     public function send(WhatsAppChat $chat, ?string $body = null, ?UploadedFile $file = null): WhatsAppMessage
@@ -88,7 +112,11 @@ class MessageService
             throw $exception;
         }
 
-        $this->chats->updatePreview($chat, $body ?? $message->media_filename, $message->sent_at);
+        $this->chats->updatePreview(
+            $chat,
+            $this->previewText($body, $type, $message->media_filename),
+            $message->sent_at,
+        );
 
         return $message;
     }
@@ -118,13 +146,35 @@ class MessageService
 
     private function refreshPreview(WhatsAppChat $chat): void
     {
-        $latest = $this->messages->forChat($chat)->last();
+        $latest = $this->messages->recentForChat($chat, 1)->last();
 
         if ($latest === null) {
             return;
         }
 
-        $this->chats->updatePreview($chat, $latest->body, $latest->sent_at);
+        $this->chats->updatePreview(
+            $chat,
+            $this->previewText($latest->body, $latest->type, $latest->media_filename),
+            $latest->sent_at,
+        );
+    }
+
+    private function previewText(?string $body, string $type, ?string $filename = null): string
+    {
+        $trimmed = trim((string) $body);
+
+        if ($trimmed !== '') {
+            return Str::limit($trimmed, 120);
+        }
+
+        return match ($type) {
+            'image' => 'Gambar',
+            'sticker' => 'Stiker',
+            'video', 'video_note' => 'Video',
+            'audio', 'ptt' => 'Pesan suara',
+            'document' => $filename ?? 'Dokumen',
+            default => '['.$type.']',
+        };
     }
 
     /**

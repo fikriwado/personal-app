@@ -84,11 +84,11 @@ onBeforeUnmount(() => observer?.disconnect());
         </div>
         <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-2">
-                <span class="truncate text-sm font-medium">{{ props.name }}</span>
+                <span :class="props.unread ? 'font-semibold' : 'font-medium'" class="truncate text-sm">{{ props.name }}</span>
                 <span class="shrink-0 text-[10px] text-muted-foreground">{{ props.time }}</span>
             </div>
             <div class="mt-0.5 flex items-center justify-between gap-2">
-                <span class="truncate text-xs text-muted-foreground">{{ props.preview }}</span>
+                <span :class="props.unread ? 'text-foreground' : 'text-muted-foreground'" class="truncate text-xs">{{ props.preview }}</span>
                 <Badge v-if="props.unread" class="h-4 min-w-4 px-1 text-[10px] tabular-nums">{{ props.unread }}</Badge>
             </div>
         </div>

@@ -13,7 +13,9 @@ trait ParsesGowaTimestamps
         }
 
         try {
-            return Carbon::parse($value);
+            // GOWA sends offsets (usually +07:00); store everything in UTC so
+            // comparisons with now() and the UI stay correct.
+            return Carbon::parse($value)->utc();
         } catch (\Throwable) {
             return null;
         }

@@ -165,6 +165,8 @@ test('sends an image attachment through the image endpoint', function () {
         ->assertJsonPath('message.type', 'image')
         ->assertJsonPath('message.media_filename', 'foto.jpg');
 
+    expect($chat->refresh()->last_message_preview)->toBe('Gambar');
+
     Http::assertSent(fn ($request): bool => $request->url() === 'http://gowa.test/send/image');
 });
 

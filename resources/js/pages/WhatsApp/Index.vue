@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { CheckCheck, FileText, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
+import { FileText, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -15,9 +15,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
+import MessageStatus from '@/components/whatsapp/MessageStatus.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
 import { useChatAvatar } from '@/composables/useChatAvatar';
 import { sync as chatSyncRoute } from '@/routes/app/whatsapp';
+import { sync as deviceSyncRoute } from '@/routes/app/whatsapp/device';
 import { media as messageMedia } from '@/routes/app/whatsapp/messages';
 import { chatFilterOptions, useChatFilter } from '@/composables/useChatFilter';
 import { useChatMessages } from '@/composables/useChatMessages';
@@ -49,6 +51,7 @@ const { processingId, error: actionError, disconnect, remove } = useDeviceAction
 
 const chatList = ref<WhatsAppChat[]>(props.chats);
 const messageList = ref<WhatsAppMessage[]>(props.messages);
+let messageListChatId: number | null = props.activeChat?.id ?? null;
 
 watch(
     () => props.chats,
@@ -57,15 +60,20 @@ watch(
     },
 );
 
-watch(
-    () => props.messages,
-    (value) => {
-        messageList.value = value;
-    },
-);
+watch([() => props.activeChat?.id, () => props.messages], ([chatId, value]) => {
+    const id = chatId ?? null;
 
-const chats = computed(() => chatList.value);
-const { filter: chatFilter, search: chatSearch, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chats);
+    if (id !== messageListChatId) {
+        messageListChatId = id;
+        messageList.value = value;
+
+        return;
+    }
+
+    mergeMessages(value);
+});
+
+const { filter: chatFilter, search: chatSearch, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chatList);
 
 const pairingOpen = ref(false);
 const pairingDevice = ref<WhatsAppDevice | null>(null);
@@ -87,7 +95,7 @@ function reloadChat(): Promise<void> {
     });
 }
 
-const { pending: pendingMessages, error: sendError, send } = useChatMessages(reloadChat);
+const { pending: pendingMessages, error: sendError, send } = useChatMessages({ onSent: insertMessage, onChanged: reloadChat });
 const { scrollToBottom, onChatScroll } = useChatScroll(messageViewport, () => messageList.value.length + pendingMessages.value.length);
 
 watch(() => props.activeChat?.id, scrollToBottom);
@@ -192,6 +200,11 @@ type ChatSyncPayload = {
     messages: WhatsAppMessage[];
 };
 
+type DeviceSyncPayload = {
+    chats: WhatsAppChat[];
+    gateway_available: boolean;
+};
+
 function mergeMessages(incoming: WhatsAppMessage[]): void {
     const merged = new Map(messageList.value.map((message) => [message.id, message]));
 
@@ -199,10 +212,40 @@ function mergeMessages(incoming: WhatsAppMessage[]): void {
         merged.set(message.id, message);
     }
 
-    messageList.value = [...merged.values()].sort((a, b) => a.id - b.id);
+    messageList.value = [...merged.values()].sort(bySentAtThenId);
 }
 
-async function pollChat(): Promise<void> {
+function insertMessage(message: WhatsAppMessage): void {
+    mergeMessages([message]);
+}
+
+function bySentAtThenId(a: WhatsAppMessage, b: WhatsAppMessage): number {
+    const left = new Date(a.sent_at).getTime();
+    const right = new Date(b.sent_at).getTime();
+
+    if (Number.isNaN(left) || Number.isNaN(right) || left === right) {
+        return a.id - b.id;
+    }
+
+    return left - right;
+}
+
+// The sidebar is read straight from GOWA on every tick so new conversations and
+// their last activity appear without opening anything.
+async function pollChatList(): Promise<void> {
+    const account = selectedAccount.value;
+
+    if (account === null) {
+        return;
+    }
+
+    const payload = await http.get<DeviceSyncPayload>(deviceSyncRoute.url({ device: account.gowa_device_id }));
+
+    chatList.value = payload.chats;
+}
+
+// Messages of the open conversation come from the database on every tick.
+async function pollChatMessages(): Promise<void> {
     const account = selectedAccount.value;
     const chat = selectedChat.value;
 
@@ -210,13 +253,33 @@ async function pollChat(): Promise<void> {
         return;
     }
 
-    const payload = await http.get<ChatSyncPayload>(chatSyncRoute.url({ device: account.gowa_device_id, chat: chat.jid }));
+    const payload = await http.get<ChatSyncPayload>(
+        chatSyncRoute.url({
+            device: account.gowa_device_id,
+            chat: chat.jid,
+        }),
+    );
 
-    chatList.value = payload.chats;
     mergeMessages(payload.messages);
 }
 
-useChatPoll(pollChat);
+// Slower poll that backfills stored messages from GOWA, so chat previews and
+// unread badges fill in even while the webhook cannot reach this app.
+async function refreshFromGateway(): Promise<void> {
+    const account = selectedAccount.value;
+
+    if (account === null) {
+        return;
+    }
+
+    const url = deviceSyncRoute.url({ device: account.gowa_device_id });
+
+    await http.get<DeviceSyncPayload>(`${url}?messages=1`);
+}
+
+useChatPoll(pollChatList);
+useChatPoll(pollChatMessages);
+useChatPoll(refreshFromGateway, 12000);
 
 function pickFile(): void {
     fileInput.value?.click();
@@ -470,7 +533,7 @@ function onPaste(event: ClipboardEvent): void {
                                 <p v-if="isMediaMessage(message) && message.body" class="mt-1 text-sm whitespace-pre-line">{{ message.body }}</p>
                                 <span :class="message.is_outgoing ? 'text-primary-foreground/70' : 'text-muted-foreground'" class="mt-1 flex items-center justify-end gap-1 text-[10px]">
                                     {{ formatter.messageTime(message.sent_at) }}
-                                    <CheckCheck v-if="message.is_outgoing" class="size-3" />
+                                    <MessageStatus v-if="message.is_outgoing" :status="message.status" />
                                 </span>
                             </div>
                             <span v-if="message.status === 'failed'" class="mt-0.5 text-[10px] text-destructive">Gagal terkirim</span>
@@ -486,8 +549,7 @@ function onPaste(event: ClipboardEvent): void {
                                 <p v-if="message.body" class="text-sm whitespace-pre-line">{{ message.body }}</p>
                                 <span class="mt-1 flex items-center justify-end gap-1 text-[10px] text-primary-foreground/70">
                                     {{ formatter.messageTime(message.sent_at) }}
-                                    <Loader2 v-if="message.status === 'pending'" class="size-3 animate-spin" />
-                                    <span v-else class="text-destructive">Gagal</span>
+                                    <MessageStatus :status="message.status" />
                                 </span>
                             </div>
                         </div>

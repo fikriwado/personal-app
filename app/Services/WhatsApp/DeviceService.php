@@ -24,6 +24,11 @@ class DeviceService
         return $this->repository->allWithChatCounts();
     }
 
+    public function findByGowaId(string $gowaDeviceId): ?WhatsAppDevice
+    {
+        return $this->repository->findByGowaId($gowaDeviceId);
+    }
+
     public function create(string $name): WhatsAppDevice
     {
         $gowaDeviceId = $this->uniqueDeviceId($name);

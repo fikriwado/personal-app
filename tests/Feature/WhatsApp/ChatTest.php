@@ -25,6 +25,10 @@ test('syncs chats from gowa when opening a device', function () {
                 'pagination' => ['limit' => 100, 'offset' => 0, 'total' => 2],
             ],
         ]),
+        'http://gowa.test/chat/*/messages*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => []],
+        ]),
     ]);
 
     $this->get(route('app.whatsapp.device', ['device' => $device->gowa_device_id]))

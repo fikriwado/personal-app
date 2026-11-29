@@ -6,10 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\WhatsApp\ChatResource;
 use App\Http\Resources\WhatsApp\DeviceResource;
 use App\Http\Resources\WhatsApp\MessageResource;
+use App\Models\WhatsAppDevice;
 use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\DeviceService;
 use App\Services\WhatsApp\MessageService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,10 +39,38 @@ class WhatsAppController extends Controller
         return $this->render(device: $device, chat: $chat);
     }
 
-    public function sync(string $device, string $chat): JsonResponse
+    public function deviceSync(Request $request, string $device): JsonResponse
+    {
+        $deviceModel = $this->devices->findByGowaId($device);
+
+        if ($deviceModel === null) {
+            throw (new ModelNotFoundException)->setModel(WhatsAppDevice::class, [$device]);
+        }
+
+        $sync = $this->chats->chatsForDevice($deviceModel, $request->boolean('messages'));
+
+        return response()->json([
+            'chats' => ChatResource::collection($sync['chats'])->resolve(),
+            'gateway_available' => $sync['gateway_available'],
+        ]);
+    }
+
+    public function sync(Request $request, string $device, string $chat): JsonResponse
     {
         $chatModel = $this->chats->resolveChat($device, $chat);
         $deviceModel = $chatModel->device;
+        $gatewayAvailable = true;
+
+        if ($deviceModel !== null && $request->boolean('fresh')) {
+            $gatewayAvailable = $this->messages->refreshFromGowa($chatModel);
+            $chatSync = $this->chats->chatsForDevice($deviceModel, true);
+            $gatewayAvailable = $chatSync['gateway_available'] && $gatewayAvailable;
+        }
+
+        // The open conversation is visible, so its unread badge clears.
+        if ($chatModel->unread_count > 0) {
+            $this->chats->markRead($chatModel);
+        }
 
         $chats = $deviceModel === null
             ? collect()
@@ -49,6 +80,7 @@ class WhatsAppController extends Controller
             'chat' => (new ChatResource($chatModel))->resolve(),
             'chats' => ChatResource::collection($chats)->resolve(),
             'messages' => MessageResource::collection($this->messages->recentMessages($chatModel))->resolve(),
+            'gateway_available' => $gatewayAvailable,
         ]);
     }
 
@@ -72,6 +104,10 @@ class WhatsAppController extends Controller
                 $messageSync = $this->messages->messagesForChat($activeChat);
                 $messages = $messageSync['messages'];
                 $gatewayAvailable = $gatewayAvailable && $messageSync['gateway_available'];
+
+                // Opening a conversation marks it as read.
+                $this->chats->markRead($activeChat);
+                $chats = $this->chats->storedChatsForDevice($activeDevice);
             }
         }
 

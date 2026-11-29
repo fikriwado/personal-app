@@ -2,6 +2,7 @@
 
 namespace App\Repositories\WhatsApp;
 
+use App\Enums\WhatsAppMessageDirection;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Repositories\WhatsApp\Concerns\ParsesGowaTimestamps;
@@ -36,10 +37,21 @@ class ChatRepository
     }
 
     /**
+     * Store the gateway chat list and return the chats that are new or have a
+     * newer last message, so callers can pull only their messages.
+     *
      * @param  array<int, array<string, mixed>>  $rows
+     * @return Collection<int, WhatsAppChat>
      */
-    public function upsertFromGowa(WhatsAppDevice $device, array $rows): void
+    public function upsertFromGowa(WhatsAppDevice $device, array $rows): Collection
     {
+        $changed = new Collection;
+
+        $existing = WhatsAppChat::query()
+            ->where('whatsapp_device_id', $device->id)
+            ->get()
+            ->keyBy('jid');
+
         foreach ($rows as $row) {
             if (! is_array($row) || ! isset($row['jid'])) {
                 continue;
@@ -57,24 +69,66 @@ class ChatRepository
                 $attributes['last_message_at'] = $lastMessageAt;
             }
 
-            $chat = WhatsAppChat::query()
-                ->where('whatsapp_device_id', $device->id)
-                ->where('jid', $jid)
-                ->first();
+            $chat = $existing->get($jid);
 
             if ($chat === null) {
-                WhatsAppChat::query()->create([
+                $chat = WhatsAppChat::query()->create([
                     'whatsapp_device_id' => $device->id,
                     'jid' => $jid,
                     'unread_count' => 0,
                     ...$attributes,
                 ]);
 
+                $existing->put($jid, $chat);
+                $changed->push($chat);
+
                 continue;
             }
 
-            $chat->update($attributes);
+            $previous = $chat->last_message_at;
+            $advanced = $lastMessageAt !== null
+                && ($previous === null || $lastMessageAt->greaterThan($previous));
+
+            // A chat is stale when we have never pulled its messages, or when
+            // the gateway reports activity newer than our last pull. Comparing
+            // with messages_synced_at (not just last_message_at) keeps this
+            // correct when a fast chat-list poll already advanced the timestamp
+            // before the slower message backfill ran.
+            $needsMessages = $chat->messages_synced_at === null
+                || ($lastMessageAt !== null && $chat->messages_synced_at->lessThan($lastMessageAt));
+
+            if ($this->hasChanges($chat, $attributes)) {
+                $chat->update($attributes);
+            }
+
+            if ($needsMessages || $advanced) {
+                $changed->push($chat);
+            }
         }
+
+        return $changed;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function hasChanges(WhatsAppChat $chat, array $attributes): bool
+    {
+        foreach ($attributes as $key => $value) {
+            if ($key === 'last_message_at') {
+                if ($chat->last_message_at?->getTimestamp() !== $value->getTimestamp()) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($chat->getAttribute($key) !== $value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function updatePreview(WhatsAppChat $chat, ?string $preview, ?CarbonInterface $sentAt): WhatsAppChat
@@ -105,5 +159,38 @@ class ChatRepository
     public function incrementUnread(WhatsAppChat $chat): void
     {
         $chat->increment('unread_count');
+    }
+
+    public function markMessagesSynced(WhatsAppChat $chat): void
+    {
+        $chat->forceFill(['messages_synced_at' => now()])->save();
+    }
+
+    /**
+     * Mark every stored message as read and clear the unread badge.
+     */
+    public function markRead(WhatsAppChat $chat): void
+    {
+        $latestId = (int) $chat->messages()->max('id');
+
+        $chat->forceFill([
+            'last_read_message_id' => $latestId > 0 ? $latestId : null,
+            'unread_count' => 0,
+        ])->save();
+    }
+
+    /**
+     * Recount unread incoming messages after new messages were stored.
+     */
+    public function refreshUnread(WhatsAppChat $chat): void
+    {
+        $query = $chat->messages()
+            ->where('direction', WhatsAppMessageDirection::Incoming->value);
+
+        if ($chat->last_read_message_id !== null) {
+            $query->where('id', '>', $chat->last_read_message_id);
+        }
+
+        $chat->forceFill(['unread_count' => $query->count()])->save();
     }
 }

@@ -1,0 +1,141 @@
+<?php
+
+use App\Models\WhatsAppChat;
+use App\Models\WhatsAppDevice;
+use App\Models\WhatsAppMessage;
+use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function () {
+    config(['whatsapp.base_url' => 'http://gowa.test']);
+});
+
+function unreadDevice(): array
+{
+    $device = WhatsAppDevice::factory()->create();
+    $chat = WhatsAppChat::factory()->for($device, 'device')->create([
+        'jid' => '628123456789@s.whatsapp.net',
+        'last_message_at' => now()->subHour(),
+    ]);
+
+    return [$device, $chat];
+}
+
+test('device sync reads the chat list from gowa without fetching messages', function () {
+    [$device, $chat] = unreadDevice();
+    $chat->update(['unread_count' => 2]);
+
+    Http::fake([
+        'http://gowa.test/chats*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => [[
+                'jid' => $chat->jid,
+                'name' => $chat->name,
+                'last_message_time' => now()->toIso8601String(),
+            ]]],
+        ]),
+    ]);
+
+    $this->getJson(route('app.whatsapp.device.sync', ['device' => $device->gowa_device_id]))
+        ->assertOk()
+        ->assertJsonPath('chats.0.unread_count', 2)
+        ->assertJsonPath('gateway_available', true);
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/messages'));
+});
+
+test('device sync counts new incoming messages as unread', function () {
+    [$device, $chat] = unreadDevice();
+
+    $read = WhatsAppMessage::factory()->for($chat, 'chat')->create([
+        'gowa_message_id' => 'OLD-1',
+        'body' => 'Sudah dibaca',
+        'sent_at' => now()->subHour(),
+    ]);
+    $chat->update([
+        'last_read_message_id' => $read->id,
+        'messages_synced_at' => now()->subHour(),
+    ]);
+
+    Http::fake([
+        'http://gowa.test/chats*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => [[
+                'jid' => $chat->jid,
+                'name' => $chat->name,
+                'last_message_time' => now()->toIso8601String(),
+            ]]],
+        ]),
+        'http://gowa.test/chat/*/messages*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => [
+                ['id' => 'OLD-1', 'content' => 'Sudah dibaca', 'is_from_me' => false, 'timestamp' => now()->subHour()->toIso8601String()],
+                ['id' => 'NEW-1', 'content' => 'Pesan baru', 'is_from_me' => false, 'timestamp' => now()->toIso8601String()],
+            ]],
+        ]),
+    ]);
+
+    $this->getJson(route('app.whatsapp.device.sync', [
+        'device' => $device->gowa_device_id,
+        'messages' => 1,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('chats.0.unread_count', 1)
+        ->assertJsonPath('chats.0.last_message_preview', 'Pesan baru');
+
+    expect($chat->refresh()->unread_count)->toBe(1);
+});
+
+test('opening a chat clears its unread badge', function () {
+    [$device, $chat] = unreadDevice();
+    $chat->update(['unread_count' => 3]);
+
+    WhatsAppMessage::factory()->for($chat, 'chat')->count(3)->create();
+
+    Http::fake([
+        'http://gowa.test/chats*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => [[
+                'jid' => $chat->jid,
+                'name' => $chat->name,
+                'last_message_time' => now()->toIso8601String(),
+            ]]],
+        ]),
+        'http://gowa.test/chat/*/messages*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => []],
+        ]),
+    ]);
+
+    $this->get(route('app.whatsapp.chat', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('chats.0.unread_count', 0)
+            ->where('activeChat.jid', $chat->jid));
+
+    expect($chat->refresh()->unread_count)->toBe(0)
+        ->and($chat->last_read_message_id)->not->toBeNull();
+});
+
+test('the open conversation does not keep its own unread badge', function () {
+    [$device, $chat] = unreadDevice();
+
+    Http::fake([
+        'http://gowa.test/*' => Http::response(['code' => 'SUCCESS', 'results' => ['data' => []]]),
+    ]);
+
+    WhatsAppMessage::factory()->for($chat, 'chat')->create(['gowa_message_id' => 'NEW-2']);
+
+    $this->getJson(route('app.whatsapp.sync', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+        'fresh' => 1,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('chats.0.unread_count', 0);
+
+    expect($chat->refresh()->unread_count)->toBe(0);
+});

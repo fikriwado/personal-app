@@ -106,3 +106,45 @@ test('registration is closed by default', function () {
     expect(User::query()->count())->toBe(0);
     $this->assertGuest();
 });
+
+test('login is locked after too many failed attempts', function () {
+    User::factory()->create([
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+    ]);
+
+    foreach (range(1, 5) as $attempt) {
+        $this->post(route('login.store'), [
+            'email' => 'dewi@example.com',
+            'password' => 'salah',
+        ])->assertSessionHasErrors('email');
+    }
+
+    $this->post(route('login.store'), [
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+});
+
+test('a successful login resets the failed attempt counter', function () {
+    $user = User::factory()->create([
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+    ]);
+
+    foreach (range(1, 4) as $attempt) {
+        $this->post(route('login.store'), [
+            'email' => 'dewi@example.com',
+            'password' => 'salah',
+        ]);
+    }
+
+    $this->post(route('login.store'), [
+        'email' => 'dewi@example.com',
+        'password' => 'rahasia123',
+    ])->assertRedirect(route('app.dashboard'));
+
+    $this->assertAuthenticatedAs($user);
+});

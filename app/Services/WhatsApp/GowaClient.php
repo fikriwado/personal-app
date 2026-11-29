@@ -128,6 +128,16 @@ class GowaClient
     /**
      * @return array<string, mixed>
      */
+    public function groupParticipants(string $deviceId, string $groupJid): array
+    {
+        return $this->send(fn (): Response => $this->request($deviceId)->get('/group/participants', [
+            'group_id' => $groupJid,
+        ]));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public function sendMessage(string $deviceId, string $chatJid, string $message): array
     {
         return $this->send(fn (): Response => $this->request($deviceId)->post('/send/message', [

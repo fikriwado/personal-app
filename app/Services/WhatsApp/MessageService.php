@@ -27,7 +27,12 @@ class MessageService
      */
     public function messagesForChat(WhatsAppChat $chat): array
     {
-        $available = $this->refreshFromGowa($chat);
+        // Switching chats reads from the database. The gateway is only asked
+        // for history the first time a conversation is opened, because the
+        // polling endpoints keep stored messages fresh afterwards.
+        $available = $chat->messages_synced_at === null
+            ? $this->refreshFromGowa($chat)
+            : (bool) $chat->device?->isConnected();
 
         return [
             'messages' => $this->messages->forChat($chat),
@@ -188,6 +193,19 @@ class MessageService
     public function findMessage(WhatsAppChat $chat, int $messageId): ?WhatsAppMessage
     {
         return $this->messages->findForChat($chat, $messageId);
+    }
+
+    /**
+     * Media and documents that were shared in a conversation, newest first.
+     *
+     * @return array{media: Collection<int, WhatsAppMessage>, documents: Collection<int, WhatsAppMessage>}
+     */
+    public function sharedMedia(WhatsAppChat $chat): array
+    {
+        return [
+            'media' => $this->messages->sharedByTypes($chat, ['image', 'video', 'video_note']),
+            'documents' => $this->messages->sharedByTypes($chat, ['document']),
+        ];
     }
 
     /**

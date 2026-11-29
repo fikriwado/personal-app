@@ -340,3 +340,27 @@ test('stores gateway timestamps in utc', function () {
     expect($chat->last_message_at?->toIso8601String())->toBe('2026-11-28T03:00:00+00:00')
         ->and($message->sent_at->toIso8601String())->toBe('2026-11-28T03:00:00+00:00');
 });
+
+test('device sync ignores status broadcasts and channels', function () {
+    config(['whatsapp.base_url' => 'http://gowa.test']);
+
+    $device = WhatsAppDevice::factory()->create();
+
+    Http::fake([
+        'http://gowa.test/chats*' => Http::response([
+            'code' => 'SUCCESS',
+            'results' => ['data' => [
+                ['jid' => '628111222333@s.whatsapp.net', 'name' => 'Teman'],
+                ['jid' => 'status@broadcast', 'name' => 'Status'],
+                ['jid' => '120363000000000099@newsletter', 'name' => 'Channel'],
+            ]],
+        ]),
+    ]);
+
+    $this->getJson(route('app.whatsapp.device.sync', ['device' => $device->gowa_device_id]))
+        ->assertOk()
+        ->assertJsonCount(1, 'chats')
+        ->assertJsonPath('chats.0.jid', '628111222333@s.whatsapp.net');
+
+    expect(WhatsAppChat::count())->toBe(1);
+});

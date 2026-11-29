@@ -40,6 +40,24 @@ class MessageRepository
             ->values();
     }
 
+    /**
+     * Messages of the given types that carry stored media, newest first.
+     *
+     * @param  array<int, string>  $types
+     * @return Collection<int, WhatsAppMessage>
+     */
+    public function sharedByTypes(WhatsAppChat $chat, array $types, int $limit = 60): Collection
+    {
+        return WhatsAppMessage::query()
+            ->where('whatsapp_chat_id', $chat->id)
+            ->whereIn('type', $types)
+            ->whereNotNull('media_filename')
+            ->orderByDesc('sent_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
     public function findForChat(WhatsAppChat $chat, int $messageId): ?WhatsAppMessage
     {
         return WhatsAppMessage::query()

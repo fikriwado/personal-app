@@ -69,6 +69,7 @@ onBeforeUnmount(() => observer?.disconnect());
         :is="props.href ? Link : 'button'"
         :href="props.href"
         :type="props.href ? undefined : 'button'"
+        v-bind="props.href ? { prefetch: 'hover' } : {}"
         :class="
             cn(
                 'flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',

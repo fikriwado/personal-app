@@ -57,7 +57,7 @@ test('syncs chats from gowa when opening a device', function () {
     ]);
 });
 
-test('falls back to stored chats when gowa is unavailable', function () {
+test('serves the stored chat list without calling gowa', function () {
     $device = WhatsAppDevice::factory()->create();
     WhatsAppChat::factory()->for($device, 'device')->create(['name' => 'Tersimpan']);
 
@@ -68,7 +68,9 @@ test('falls back to stored chats when gowa is unavailable', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->has('chats', 1)
             ->where('chats.0.name', 'Tersimpan')
-            ->where('gatewayAvailable', false));
+            ->where('gatewayAvailable', true));
+
+    Http::assertNothingSent();
 });
 
 test('skips the gowa call when the device is disconnected', function () {
@@ -79,7 +81,7 @@ test('skips the gowa call when the device is disconnected', function () {
 
     $this->get(route('app.whatsapp.device', ['device' => $device->gowa_device_id]))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->has('chats', 1)->where('gatewayAvailable', true));
+        ->assertInertia(fn (Assert $page) => $page->has('chats', 1)->where('gatewayAvailable', false));
 
     Http::assertNothingSent();
 });
@@ -129,4 +131,27 @@ test('loads messages for the active chat', function () {
 
     expect(WhatsAppMessage::count())->toBe(2)
         ->and($chat->refresh()->last_message_preview)->toBe('Pagi!');
+});
+
+test('serves stored messages without calling gowa', function () {
+    $device = WhatsAppDevice::factory()->create();
+    $chat = WhatsAppChat::factory()->for($device, 'device')->create([
+        'jid' => '628123456789@s.whatsapp.net',
+        'messages_synced_at' => now(),
+    ]);
+    WhatsAppMessage::factory()->for($chat, 'chat')->create(['body' => 'Halo tersimpan']);
+
+    Http::fake();
+
+    $this->get(route('app.whatsapp.chat', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('messages', 1)
+            ->where('messages.0.body', 'Halo tersimpan')
+            ->where('gatewayAvailable', true));
+
+    Http::assertNothingSent();
 });

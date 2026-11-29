@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\WhatsApp\ChatAvatarController;
+use App\Http\Controllers\WhatsApp\ChatInfoController;
 use App\Http\Controllers\WhatsApp\DeviceController;
 use App\Http\Controllers\WhatsApp\MessageController;
 use App\Http\Controllers\WhatsApp\MessageMediaController;
@@ -40,6 +41,8 @@ Route::get('/app/whatsapp/{device}/avatar', ChatAvatarController::class)->name('
 Route::get('/app/whatsapp/{device}/sync', [WhatsAppController::class, 'deviceSync'])->name('app.whatsapp.device.sync');
 
 Route::get('/app/whatsapp/{device}/{chat}/sync', [WhatsAppController::class, 'sync'])->name('app.whatsapp.sync');
+
+Route::get('/app/whatsapp/{device}/{chat}/info', ChatInfoController::class)->name('app.whatsapp.chat.info');
 
 Route::get('/app/whatsapp/{device}/{chat}/{message}/media', MessageMediaController::class)
     ->whereNumber('message')

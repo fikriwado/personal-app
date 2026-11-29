@@ -19,6 +19,8 @@ class ChatService
         private readonly MessageService $messages,
     ) {}
 
+    private const PARTICIPANTS_TTL_MINUTES = 10;
+
     /**
      * The chat list always comes straight from GOWA so new conversations and
      * their last activity show up without opening anything. Stored previews are
@@ -83,6 +85,73 @@ class ChatService
         }
 
         return $chat;
+    }
+
+    /**
+     * Group members, cached in the database so opening a group does not wait on
+     * the gateway. The cache is refreshed in the background of a chat open once
+     * it is older than the TTL; stale members are better than none.
+     *
+     * @return array<int, array{jid: string, phone: string|null, name: string|null, is_admin: bool}>
+     */
+    public function groupParticipants(WhatsAppChat $chat): array
+    {
+        if (! $chat->is_group) {
+            return [];
+        }
+
+        $cached = is_array($chat->participants) ? $chat->participants : null;
+        $syncedAt = $chat->participants_synced_at;
+
+        if ($cached !== null && $syncedAt !== null && $syncedAt->gt(now()->subMinutes(self::PARTICIPANTS_TTL_MINUTES))) {
+            return $cached;
+        }
+
+        $device = $chat->device;
+
+        if ($device === null || ! $device->isConnected()) {
+            return $cached ?? [];
+        }
+
+        try {
+            $result = $this->client->groupParticipants($device->gowa_device_id, $chat->jid);
+        } catch (GowaException) {
+            return $cached ?? [];
+        }
+
+        $rows = $result['participants'] ?? [];
+
+        if (! is_array($rows)) {
+            return $cached ?? [];
+        }
+
+        $participants = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $jid = isset($row['jid']) ? (string) $row['jid'] : '';
+
+            if ($jid === '') {
+                continue;
+            }
+
+            $phone = isset($row['phone_number']) ? (string) $row['phone_number'] : '';
+            $name = isset($row['display_name']) ? (string) $row['display_name'] : '';
+
+            $participants[] = [
+                'jid' => $jid,
+                'phone' => $phone !== '' ? '+'.$phone : null,
+                'name' => $name !== '' ? $name : null,
+                'is_admin' => (bool) ($row['is_admin'] ?? false) || (bool) ($row['is_super_admin'] ?? false),
+            ];
+        }
+
+        $this->repository->storeParticipants($chat, $participants);
+
+        return $participants;
     }
 
     public function markRead(WhatsAppChat $chat): void

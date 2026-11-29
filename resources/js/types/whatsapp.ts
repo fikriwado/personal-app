@@ -55,3 +55,27 @@ export type WhatsAppMessage = {
     sent_at: string;
     is_outgoing: boolean;
 };
+
+export type WhatsAppContact = {
+    id: number;
+    jid: string;
+    name: string;
+    is_group: boolean;
+    phone: string | null;
+    unread_count: number;
+    last_message_at: string | null;
+};
+
+export type WhatsAppGroupParticipant = {
+    jid: string;
+    phone: string | null;
+    name: string | null;
+    is_admin: boolean;
+};
+
+export type WhatsAppChatInfo = {
+    contact: WhatsAppContact;
+    media: WhatsAppMessage[];
+    documents: WhatsAppMessage[];
+    participants: WhatsAppGroupParticipant[];
+};

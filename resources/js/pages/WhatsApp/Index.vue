@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { FileText, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Smile, Trash2, Unlink, Video, X } from '@lucide/vue';
+import { FileText, Info, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Phone, Plus, Search, Send, Trash2, Unlink, Video, X } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -14,11 +14,14 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import ChatInfoPanel from '@/components/whatsapp/ChatInfoPanel.vue';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
+import EmojiPicker from '@/components/whatsapp/EmojiPicker.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
 import MessageStatus from '@/components/whatsapp/MessageStatus.vue';
 import PairDeviceDialog from '@/components/whatsapp/PairDeviceDialog.vue';
 import { useChatAvatar } from '@/composables/useChatAvatar';
+import { useChatInfo } from '@/composables/useChatInfo';
 import { sync as chatSyncRoute } from '@/routes/app/whatsapp';
 import { sync as deviceSyncRoute } from '@/routes/app/whatsapp/device';
 import { media as messageMedia } from '@/routes/app/whatsapp/messages';
@@ -82,49 +85,8 @@ const pendingDelete = ref<WhatsAppDevice | null>(null);
 
 const draft = ref('');
 const emojiOpen = ref(false);
-const composerEmojis = [
-    '😀',
-    '😁',
-    '😂',
-    '🤣',
-    '😊',
-    '🙂',
-    '😉',
-    '😍',
-    '😘',
-    '😎',
-    '🤔',
-    '😅',
-    '😭',
-    '😢',
-    '😡',
-    '🙏',
-    '👍',
-    '👎',
-    '👌',
-    '✌️',
-    '🤝',
-    '💪',
-    '👏',
-    '🙌',
-    '❤️',
-    '🧡',
-    '💛',
-    '💚',
-    '💙',
-    '💜',
-    '🔥',
-    '✨',
-    '🎉',
-    '🎊',
-    '💯',
-    '✅',
-    '❌',
-    '⏰',
-    '📌',
-    '💡',
-];
 const failedMedia = ref(new Set<number>());
+const chatInfoOpen = ref(false);
 const lightboxOpen = ref(false);
 const lightboxSrc = ref<string | undefined>(undefined);
 const messageViewport = ref<HTMLElement | null>(null);
@@ -246,6 +208,45 @@ watch(() => props.activeChat?.id, scrollToBottom);
 const selectedAccount = computed(() => props.activeDevice);
 const selectedChat = computed(() => props.activeChat);
 const activeChatAvatar = computed(() => (selectedChat.value === null ? undefined : chatAvatar.url(selectedAccount.value?.gowa_device_id, selectedChat.value.jid)));
+const { info: chatInfo, loading: chatInfoLoading, error: chatInfoError, load: loadChatInfo, reset: resetChatInfo } = useChatInfo();
+
+watch(chatInfoOpen, (open) => {
+    const account = selectedAccount.value;
+    const chat = selectedChat.value;
+
+    if (!open) {
+        return;
+    }
+
+    if (account === null || chat === null) {
+        chatInfoOpen.value = false;
+
+        return;
+    }
+
+    void loadChatInfo(account.gowa_device_id, chat.jid);
+});
+
+watch(
+    () => props.activeChat?.id,
+    () => {
+        chatInfoOpen.value = false;
+        resetChatInfo();
+    },
+);
+
+watch(
+    () => props.messages.length,
+    () => {
+        const account = selectedAccount.value;
+        const chat = selectedChat.value;
+
+        if (chatInfoOpen.value && account !== null && chat !== null) {
+            void loadChatInfo(account.gowa_device_id, chat.jid, true);
+        }
+    },
+);
+
 const isConnected = computed(() => selectedAccount.value?.status === 'connected');
 const canSend = computed(() => isConnected.value && draft.value.trim() !== '');
 
@@ -254,7 +255,7 @@ function insertEmoji(emoji: string): void {
 }
 
 function hasOpenOverlay(): boolean {
-    return attachmentOpen.value || lightboxOpen.value || pairingOpen.value || pendingDelete.value !== null || emojiOpen.value;
+    return attachmentOpen.value || chatInfoOpen.value || lightboxOpen.value || pairingOpen.value || pendingDelete.value !== null || emojiOpen.value;
 }
 
 function onWindowKeydown(event: KeyboardEvent): void {
@@ -650,8 +651,8 @@ function onPaste(event: ClipboardEvent): void {
                         <Button variant="ghost" size="icon-sm" type="button" aria-label="Cari pesan">
                             <Search />
                         </Button>
-                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Menu chat">
-                            <MoreVertical />
+                        <Button variant="ghost" size="icon-sm" type="button" aria-label="Info kontak" @click="chatInfoOpen = true">
+                            <Info />
                         </Button>
                     </div>
                 </div>
@@ -719,26 +720,7 @@ function onPaste(event: ClipboardEvent): void {
                             <Paperclip />
                         </Button>
                         <Input v-model="draft" class="h-9" placeholder="Ketik pesan atau tempel file" :disabled="!isConnected" />
-                        <DropdownMenu v-model:open="emojiOpen">
-                            <DropdownMenuTrigger as-child>
-                                <Button variant="ghost" size="icon-sm" type="button" aria-label="Emoji" :disabled="!isConnected">
-                                    <Smile />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" class="w-64 p-2">
-                                <div class="grid grid-cols-8 gap-1">
-                                    <button
-                                        v-for="emoji in composerEmojis"
-                                        :key="emoji"
-                                        type="button"
-                                        class="rounded-md p-1 text-lg leading-none transition-colors hover:bg-muted"
-                                        :aria-label="`Sisipkan ${emoji}`"
-                                        @click="insertEmoji(emoji)">
-                                        {{ emoji }}
-                                    </button>
-                                </div>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        <EmojiPicker v-model:open="emojiOpen" :disabled="!isConnected" @select="insertEmoji" />
                         <Button size="icon-sm" type="submit" aria-label="Kirim pesan" :disabled="!canSend">
                             <Send />
                         </Button>
@@ -816,6 +798,15 @@ function onPaste(event: ClipboardEvent): void {
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        <ChatInfoPanel
+            v-model:open="chatInfoOpen"
+            :device="selectedAccount?.gowa_device_id ?? null"
+            :chat="selectedChat"
+            :info="chatInfo"
+            :loading="chatInfoLoading"
+            :error="chatInfoError"
+            @preview="openLightbox" />
 
         <Dialog v-model:open="lightboxOpen">
             <DialogContent class="flex w-auto max-w-none items-center justify-center bg-transparent p-0 shadow-none ring-0 sm:max-w-none">

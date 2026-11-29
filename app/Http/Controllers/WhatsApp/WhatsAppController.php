@@ -95,9 +95,16 @@ class WhatsAppController extends Controller
         $gatewayAvailable = true;
 
         if ($activeDevice !== null) {
-            $chatSync = $this->chats->chatsForDevice($activeDevice);
-            $chats = $chatSync['chats'];
-            $gatewayAvailable = $chatSync['gateway_available'];
+            // Page loads read the stored chat list; polling keeps it warm. The
+            // gateway is only called when nothing is stored yet.
+            $chats = $this->chats->storedChatsForDevice($activeDevice);
+            $gatewayAvailable = $activeDevice->isConnected();
+
+            if ($chats->isEmpty()) {
+                $chatSync = $this->chats->chatsForDevice($activeDevice);
+                $chats = $chatSync['chats'];
+                $gatewayAvailable = $chatSync['gateway_available'];
+            }
 
             if ($chat !== null) {
                 $activeChat = $this->chats->resolveChat($activeDevice->gowa_device_id, $chat);

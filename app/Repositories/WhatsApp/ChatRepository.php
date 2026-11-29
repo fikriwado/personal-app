@@ -14,6 +14,14 @@ class ChatRepository
     use ParsesGowaTimestamps;
 
     /**
+     * JIDs that represent a real conversation. WhatsApp also reports channels
+     * and the status broadcast in the chat list, and those are not chats.
+     *
+     * @var array<int, string>
+     */
+    private const SUPPORTED_JID_SUFFIXES = ['@s.whatsapp.net', '@g.us', '@lid', '@c.us'];
+
+    /**
      * @return Collection<int, WhatsAppChat>
      */
     public function forDevice(WhatsAppDevice $device): Collection
@@ -25,6 +33,17 @@ class ChatRepository
             ->orderByDesc('last_message_at')
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * @param  array<int, array{jid: string, phone: string|null, name: string|null, is_admin: bool}>  $participants
+     */
+    public function storeParticipants(WhatsAppChat $chat, array $participants): void
+    {
+        $chat->update([
+            'participants' => $participants,
+            'participants_synced_at' => now(),
+        ]);
     }
 
     public function findForDevice(WhatsAppDevice $device, string $jid): ?WhatsAppChat
@@ -58,6 +77,11 @@ class ChatRepository
             }
 
             $jid = (string) $row['jid'];
+
+            if (! $this->isSupportedJid($jid)) {
+                continue;
+            }
+
             $lastMessageAt = $this->parseTimestamp($row['last_message_time'] ?? null);
 
             $attributes = [
@@ -107,6 +131,17 @@ class ChatRepository
         }
 
         return $changed;
+    }
+
+    private function isSupportedJid(string $jid): bool
+    {
+        foreach (self::SUPPORTED_JID_SUFFIXES as $suffix) {
+            if (str_ends_with($jid, $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

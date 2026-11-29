@@ -4,7 +4,6 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Dashboard\DashboardController;
-use App\Http\Controllers\Finance\TransactionController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\WhatsApp\ChatAvatarController;
@@ -36,8 +35,6 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/app/dashboard', [DashboardController::class, 'index'])->name('app.dashboard');
-
-    Route::get('/app/transactions', [TransactionController::class, 'index'])->name('app.transactions');
 
     Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile');
 

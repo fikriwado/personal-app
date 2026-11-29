@@ -2,20 +2,7 @@
 import type { Component } from 'vue';
 import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import {
-    PhArrowsLeftRight,
-    PhCaretUpDown,
-    PhChartLineUp,
-    PhChartPieSlice,
-    PhChatCircleDots,
-    PhHouseLine,
-    PhLockKey,
-    PhMagnifyingGlass,
-    PhSignOut,
-    PhTagSimple,
-    PhUserCircle,
-    PhWallet,
-} from '@phosphor-icons/vue';
+import { PhCaretUpDown, PhChatCircleDots, PhHouseLine, PhLockKey, PhMagnifyingGlass, PhSignOut, PhUserCircle } from '@phosphor-icons/vue';
 import AppLogo from '@/components/AppLogo.vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -84,16 +71,6 @@ const groups: NavGroup[] = [
         items: [
             { title: 'Dashboard', url: '/app/dashboard', icon: PhHouseLine },
             { title: 'WhatsApp', url: '/app/whatsapp', icon: PhChatCircleDots },
-        ],
-    },
-    {
-        label: 'Keuangan',
-        items: [
-            { title: 'Transaksi', url: '/app/transactions', icon: PhArrowsLeftRight },
-            { title: 'Wallet', icon: PhWallet },
-            { title: 'Kategori', icon: PhTagSimple },
-            { title: 'Budget', icon: PhChartPieSlice },
-            { title: 'Laporan', icon: PhChartLineUp },
         ],
     },
 ];

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\WhatsApp;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\WhatsApp\ChatResource;
 use App\Http\Resources\WhatsApp\DeviceResource;
+use App\Http\Resources\WhatsApp\LabelResource;
 use App\Http\Resources\WhatsApp\MessageResource;
 use App\Models\WhatsAppDevice;
 use App\Services\WhatsApp\ChatService;
 use App\Services\WhatsApp\DeviceService;
+use App\Services\WhatsApp\LabelService;
 use App\Services\WhatsApp\MessageService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +24,7 @@ class WhatsAppController extends Controller
         private readonly DeviceService $devices,
         private readonly ChatService $chats,
         private readonly MessageService $messages,
+        private readonly LabelService $labels,
     ) {}
 
     public function index(Request $request): Response
@@ -141,6 +144,7 @@ class WhatsAppController extends Controller
             'activeChat' => $activeChat === null ? null : (new ChatResource($activeChat))->resolve(),
             'messages' => MessageResource::collection($messages)->resolve(),
             'gatewayAvailable' => $gatewayAvailable,
+            'labels' => LabelResource::collection($this->labels->all())->resolve(),
         ]);
     }
 }

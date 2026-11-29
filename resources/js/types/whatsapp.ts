@@ -26,6 +26,24 @@ export type PairingCodePayload = {
     pair_code: string;
 };
 
+export type WhatsAppLabelColor =
+    | 'slate'
+    | 'red'
+    | 'orange'
+    | 'amber'
+    | 'green'
+    | 'teal'
+    | 'blue'
+    | 'purple'
+    | 'pink';
+
+export type WhatsAppLabel = {
+    id: number;
+    name: string;
+    color: WhatsAppLabelColor;
+    hex: string;
+};
+
 export type WhatsAppChat = {
     id: number;
     jid: string;
@@ -34,6 +52,7 @@ export type WhatsAppChat = {
     unread_count: number;
     last_message_preview: string | null;
     last_message_at: string | null;
+    labels: WhatsAppLabel[];
 };
 
 export type WhatsAppMessageStatus =

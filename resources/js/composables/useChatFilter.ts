@@ -12,6 +12,7 @@ export const chatFilterOptions: { value: ChatFilter; label: string }[] = [
 export function useChatFilter(chats: Ref<WhatsAppChat[]>) {
     const filter = ref<ChatFilter>('all');
     const search = ref('');
+    const label = ref<number | null>(null);
 
     const filtered = computed(() => {
         const query = search.value.trim().toLowerCase();
@@ -24,6 +25,13 @@ export function useChatFilter(chats: Ref<WhatsAppChat[]>) {
                 if (!haystack.includes(query)) {
                     return false;
                 }
+            }
+
+            if (
+                label.value !== null &&
+                !chat.labels.some((item) => item.id === label.value)
+            ) {
+                return false;
             }
 
             if (filter.value === 'unread') {
@@ -42,5 +50,5 @@ export function useChatFilter(chats: Ref<WhatsAppChat[]>) {
         filter.value = String(value) as ChatFilter;
     }
 
-    return { filter, search, filtered, setFilter };
+    return { filter, search, label, filtered, setFilter };
 }

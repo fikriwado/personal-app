@@ -6,7 +6,10 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\WhatsApp\ChatAvatarController;
 use App\Http\Controllers\WhatsApp\ChatInfoController;
+use App\Http\Controllers\WhatsApp\ChatLabelController;
+use App\Http\Controllers\WhatsApp\ChatUnreadController;
 use App\Http\Controllers\WhatsApp\DeviceController;
+use App\Http\Controllers\WhatsApp\LabelController;
 use App\Http\Controllers\WhatsApp\MessageController;
 use App\Http\Controllers\WhatsApp\MessageMediaController;
 use App\Http\Controllers\WhatsApp\WebhookController;
@@ -37,6 +40,16 @@ Route::get('/app/whatsapp/devices/{device}/status', [DeviceController::class, 's
 Route::post('/app/whatsapp/devices/{device}/logout', [DeviceController::class, 'logout'])->name('app.whatsapp.devices.logout');
 
 Route::get('/app/whatsapp/{device}/avatar', ChatAvatarController::class)->name('app.whatsapp.avatar');
+
+Route::post('/app/whatsapp/labels', [LabelController::class, 'store'])->name('app.whatsapp.labels.store');
+
+Route::patch('/app/whatsapp/labels/{label}', [LabelController::class, 'update'])->name('app.whatsapp.labels.update');
+
+Route::delete('/app/whatsapp/labels/{label}', [LabelController::class, 'destroy'])->name('app.whatsapp.labels.destroy');
+
+Route::post('/app/whatsapp/{device}/{chat}/unread', ChatUnreadController::class)->name('app.whatsapp.chat.unread');
+
+Route::put('/app/whatsapp/{device}/{chat}/labels', [ChatLabelController::class, 'update'])->name('app.whatsapp.chat.labels');
 
 Route::get('/app/whatsapp/{device}/sync', [WhatsAppController::class, 'deviceSync'])->name('app.whatsapp.device.sync');
 

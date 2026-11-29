@@ -28,7 +28,7 @@ class ChatRepository
     {
         return WhatsAppChat::query()
             ->where('whatsapp_device_id', $device->id)
-            ->with('device')
+            ->with(['device', 'labels'])
             ->orderByRaw('last_message_at is null')
             ->orderByDesc('last_message_at')
             ->orderBy('name')
@@ -51,7 +51,7 @@ class ChatRepository
         return WhatsAppChat::query()
             ->where('whatsapp_device_id', $device->id)
             ->where('jid', $jid)
-            ->with('device')
+            ->with(['device', 'labels'])
             ->first();
     }
 
@@ -199,6 +199,29 @@ class ChatRepository
     public function markMessagesSynced(WhatsAppChat $chat): void
     {
         $chat->forceFill(['messages_synced_at' => now()])->save();
+    }
+
+    /**
+     * Put the badge back without losing the read state of older messages: the
+     * newest incoming message stays unread, and later arrivals keep counting.
+     */
+    public function markUnread(WhatsAppChat $chat): void
+    {
+        $incoming = $chat->messages()
+            ->where('direction', WhatsAppMessageDirection::Incoming->value)
+            ->orderByDesc('id')
+            ->limit(2)
+            ->pluck('id');
+
+        if ($incoming->isEmpty()) {
+            return;
+        }
+
+        $chat->forceFill([
+            'last_read_message_id' => $incoming->count() > 1 ? (int) $incoming[1] : null,
+        ])->save();
+
+        $this->refreshUnread($chat);
     }
 
     /**

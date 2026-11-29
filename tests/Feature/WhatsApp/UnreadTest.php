@@ -3,6 +3,7 @@
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppDevice;
 use App\Models\WhatsAppMessage;
+use App\Repositories\WhatsApp\ChatRepository;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -162,4 +163,56 @@ test('a prefetched chat page does not clear the unread badge', function () {
         ->and($chat->last_read_message_id)->toBeNull();
 
     Http::assertNothingSent();
+});
+
+test('marking a chat unread leaves only its newest incoming message unread', function () {
+    [$device, $chat] = unreadDevice();
+    $chat->update(['messages_synced_at' => now(), 'last_message_at' => now()]);
+
+    $older = WhatsAppMessage::factory()->for($chat, 'chat')->create(['sent_at' => now()->subMinutes(5)]);
+    $newer = WhatsAppMessage::factory()->for($chat, 'chat')->create(['sent_at' => now()]);
+    $chat->update(['unread_count' => 0, 'last_read_message_id' => $newer->id]);
+
+    $this->postJson(route('app.whatsapp.chat.unread', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('chat.unread_count', 1);
+
+    expect($chat->refresh()->last_read_message_id)->toBe($older->id)
+        ->and($chat->unread_count)->toBe(1);
+});
+
+test('a chat marked unread keeps the badge when unread is recounted', function () {
+    [$device, $chat] = unreadDevice();
+    $chat->update(['messages_synced_at' => now(), 'last_message_at' => now()]);
+
+    WhatsAppMessage::factory()->for($chat, 'chat')->count(3)->create();
+    $chat->update(['unread_count' => 0]);
+
+    $this->postJson(route('app.whatsapp.chat.unread', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]))->assertOk();
+
+    app(ChatRepository::class)->refreshUnread($chat->refresh());
+
+    expect($chat->refresh()->unread_count)->toBe(1);
+});
+
+test('marking a chat without incoming messages does nothing', function () {
+    [$device, $chat] = unreadDevice();
+    $chat->update(['messages_synced_at' => now(), 'last_message_at' => now(), 'unread_count' => 0]);
+
+    WhatsAppMessage::factory()->for($chat, 'chat')->count(2)->outgoing()->create();
+
+    $this->postJson(route('app.whatsapp.chat.unread', [
+        'device' => $device->gowa_device_id,
+        'chat' => $chat->jid,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('chat.unread_count', 0);
+
+    expect($chat->refresh()->last_read_message_id)->toBeNull();
 });

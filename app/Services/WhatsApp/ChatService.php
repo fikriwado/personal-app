@@ -159,6 +159,13 @@ class ChatService
         $this->repository->markRead($chat);
     }
 
+    public function markUnread(WhatsAppChat $chat): WhatsAppChat
+    {
+        $this->repository->markUnread($chat);
+
+        return $chat->refresh();
+    }
+
     /**
      * Pull messages only for chats whose last message advanced, so unread
      * badges stay accurate without polling every conversation.

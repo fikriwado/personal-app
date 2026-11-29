@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { cn } from 'cn';
+import type { WhatsAppLabel } from '@/types/whatsapp';
 
 const props = withDefaults(
     defineProps<{
@@ -16,6 +17,7 @@ const props = withDefaults(
         unread?: number;
         online?: boolean;
         active?: boolean;
+        labels?: WhatsAppLabel[];
     }>(),
     {
         href: undefined,
@@ -23,6 +25,7 @@ const props = withDefaults(
         unread: 0,
         online: false,
         active: false,
+        labels: () => [],
     },
 );
 
@@ -90,6 +93,15 @@ onBeforeUnmount(() => observer?.disconnect());
             <div class="mt-0.5 flex items-center justify-between gap-2">
                 <span :class="props.unread ? 'text-foreground' : 'text-muted-foreground'" class="truncate text-xs">{{ props.preview }}</span>
                 <Badge v-if="props.unread" class="h-4 min-w-4 px-1 text-[10px] tabular-nums">{{ props.unread }}</Badge>
+            </div>
+            <div v-if="props.labels.length" class="mt-1 flex flex-wrap items-center gap-1">
+                <span
+                    v-for="label in props.labels"
+                    :key="label.id"
+                    :style="{ backgroundColor: `${label.hex}1f`, color: label.hex }"
+                    class="inline-flex max-w-28 items-center truncate rounded px-1.5 py-0.5 text-[10px] leading-none font-medium">
+                    {{ label.name }}
+                </span>
             </div>
         </div>
     </component>

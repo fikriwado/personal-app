@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { FileText, Info, Link2, Loader2, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Plus, Search, Send, Trash2, Unlink, X } from '@lucide/vue';
+import { FileText, Info, Link2, Loader2, Mail, MessageSquareOff, MessageSquarePlus, MoreVertical, Paperclip, Plus, Search, Send, Trash2, Unlink, X, Tag } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import ChatInfoPanel from '@/components/whatsapp/ChatInfoPanel.vue';
+import ChatLabelFilter from '@/components/whatsapp/ChatLabelFilter.vue';
+import ChatLabelDialog from '@/components/whatsapp/ChatLabelDialog.vue';
 import ChatListItem from '@/components/whatsapp/ChatListItem.vue';
 import EmojiPicker from '@/components/whatsapp/EmojiPicker.vue';
 import DeviceCard from '@/components/whatsapp/DeviceCard.vue';
@@ -33,7 +36,8 @@ import { reloadDevices, useDeviceActions } from '@/composables/useDeviceActions'
 import { deviceFilterOptions, useDeviceFilter } from '@/composables/useDeviceFilter';
 import { useWhatsAppFormat } from '@/composables/useWhatsAppFormat';
 import { http } from '@/lib/http';
-import type { WhatsAppChat, WhatsAppDevice, WhatsAppMessage } from '@/types/whatsapp';
+import { unread as chatUnreadRoute } from '@/routes/app/whatsapp/chat';
+import type { WhatsAppChat, WhatsAppDevice, WhatsAppLabel, WhatsAppMessage } from '@/types/whatsapp';
 
 const props = defineProps<{
     device: string | null;
@@ -44,6 +48,7 @@ const props = defineProps<{
     activeChat: WhatsAppChat | null;
     messages: WhatsAppMessage[];
     gatewayAvailable: boolean;
+    labels: WhatsAppLabel[];
 }>();
 
 const formatter = useWhatsAppFormat();
@@ -77,7 +82,10 @@ watch([() => props.activeChat?.id, () => props.messages], ([chatId, value]) => {
     mergeMessages(value);
 });
 
-const { filter: chatFilter, search: chatSearch, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chatList);
+const { filter: chatFilter, search: chatSearch, label: chatLabel, filtered: filteredChats, setFilter: setChatFilter } = useChatFilter(chatList);
+
+const labelDialogOpen = ref(false);
+const labelDialogChat = ref<WhatsAppChat | null>(null);
 
 const pairingOpen = ref(false);
 const pairingDevice = ref<WhatsAppDevice | null>(null);
@@ -256,6 +264,31 @@ const canSend = computed(() => isConnected.value && draft.value.trim() !== '');
 
 function insertEmoji(emoji: string): void {
     draft.value += emoji;
+}
+
+function replaceChat(updated: WhatsAppChat): void {
+    chatList.value = chatList.value.map((item) => (item.id === updated.id ? { ...item, ...updated } : item));
+}
+
+async function markChatUnread(chat: WhatsAppChat): Promise<void> {
+    const account = selectedAccount.value;
+
+    if (account === null) {
+        return;
+    }
+
+    const payload = await http.post<{ chat: WhatsAppChat }>(chatUnreadRoute.url({ device: account.gowa_device_id, chat: chat.jid }));
+
+    replaceChat(payload.chat);
+}
+
+function openLabelDialog(chat: WhatsAppChat | null): void {
+    labelDialogChat.value = chat;
+    labelDialogOpen.value = true;
+}
+
+function reloadLabels(): void {
+    router.reload({ only: ['labels', 'chats'] });
 }
 
 const messageSearchTerm = computed(() => messageQuery.value.trim().toLowerCase());
@@ -633,11 +666,12 @@ function onPaste(event: ClipboardEvent): void {
 
         <div v-else class="flex h-full min-h-0">
             <aside class="flex w-full min-w-0 flex-col border-r md:w-80 md:shrink-0">
-                <div class="flex h-14 shrink-0 items-center border-b px-2">
-                    <div class="relative w-full">
+                <div class="flex h-14 shrink-0 items-center gap-1 border-b px-2">
+                    <div class="relative min-w-0 flex-1">
                         <Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input v-model="chatSearch" class="h-8 pl-8 text-xs" placeholder="Cari chat atau nama" />
                     </div>
+                    <ChatLabelFilter v-model="chatLabel" :labels="props.labels" @manage="openLabelDialog(null)" />
                 </div>
 
                 <div v-if="!gatewayAvailable" class="border-b bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">Gateway tidak tersedia. Menampilkan data tersimpan.</div>
@@ -654,17 +688,32 @@ function onPaste(event: ClipboardEvent): void {
 
                 <ScrollArea class="min-h-0 flex-1">
                     <div v-if="filteredChats.length" class="flex flex-col gap-0.5 p-2">
-                        <ChatListItem
-                            v-for="item in filteredChats"
-                            :key="item.id"
-                            :name="item.name"
-                            :initials="formatter.initials(item.name)"
-                            :preview="item.last_message_preview ?? 'Belum ada pesan tersimpan'"
-                            :time="formatter.chatTime(item.last_message_at)"
-                            :avatar="chatAvatarUrl(item)"
-                            :unread="item.unread_count"
-                            :href="chatHref(item)"
-                            :active="item.id === selectedChat?.id" />
+                        <ContextMenu v-for="item in filteredChats" :key="item.id">
+                            <ContextMenuTrigger as-child>
+                                <ChatListItem
+                                    :name="item.name"
+                                    :initials="formatter.initials(item.name)"
+                                    :preview="item.last_message_preview ?? 'Belum ada pesan tersimpan'"
+                                    :time="formatter.chatTime(item.last_message_at)"
+                                    :avatar="chatAvatarUrl(item)"
+                                    :unread="item.unread_count"
+                                    :labels="item.labels"
+                                    :href="chatHref(item)"
+                                    :active="item.id === selectedChat?.id" />
+                            </ContextMenuTrigger>
+
+                            <ContextMenuContent class="w-56">
+                                <ContextMenuItem @select="markChatUnread(item)">
+                                    <Mail />
+                                    Tandai belum dibaca
+                                </ContextMenuItem>
+                                <ContextMenuSeparator />
+                                <ContextMenuItem @select="openLabelDialog(item)">
+                                    <Tag />
+                                    Label
+                                </ContextMenuItem>
+                            </ContextMenuContent>
+                        </ContextMenu>
                     </div>
 
                     <Empty v-else class="border-0">
@@ -857,6 +906,8 @@ function onPaste(event: ClipboardEvent): void {
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        <ChatLabelDialog v-model:open="labelDialogOpen" :labels="props.labels" :chat="labelDialogChat" :device="selectedAccount?.gowa_device_id ?? null" @changed="reloadLabels" @saved="replaceChat" />
 
         <ChatInfoPanel
             v-model:open="chatInfoOpen"
